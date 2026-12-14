@@ -51,8 +51,8 @@ object TunnelUrlHelper {
         val cleaned = leaf
             .replace("..", "_")
             .replace(Regex("[^A-Za-z0-9._ -]"), "_")
-            .trim(' ', '.')
+            .trim(' ', '.', '_')
             .take(120)
-        return cleaned.ifEmpty { fallback }
+        return if (cleaned.isEmpty() || cleaned.none { it.isLetterOrDigit() }) fallback else cleaned
     }
 }
