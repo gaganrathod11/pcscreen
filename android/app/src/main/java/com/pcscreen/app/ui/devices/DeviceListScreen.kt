@@ -1,5 +1,6 @@
 package com.pcscreen.app.ui.devices
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +22,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,20 +40,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pcscreen.app.BuildConfig
 import com.pcscreen.app.data.DeviceEntry
 import com.pcscreen.app.data.DeviceRepository
+import com.pcscreen.app.data.InstallResult
+import com.pcscreen.app.data.UpdateChecker
+import com.pcscreen.app.data.UpdateInfo
 import com.pcscreen.app.ui.theme.TerminalColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,13 +72,70 @@ fun DeviceListScreen(
     onSelectDevice: (DeviceEntry) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val resultState by deviceRepository.observeDevices().collectAsState(initial = null)
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000L) }
+
+    var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updating by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        updateInfo = UpdateChecker.checkForUpdate()
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000L)
             nowSeconds = System.currentTimeMillis() / 1000L
+        }
+    }
+
+    fun manualUpdateCheck() {
+        scope.launch {
+            val res = UpdateChecker.checkForUpdate()
+            if (res == null) {
+                Toast.makeText(context, "Could not check for updates", Toast.LENGTH_SHORT).show()
+            } else {
+                updateInfo = res
+                if (!res.available) {
+                    Toast.makeText(
+                        context,
+                        "Up to date (${BuildConfig.VERSION_NAME})",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun startUpdate(info: UpdateInfo) {
+        if (updating) return
+        updating = true
+        downloadProgress = 0
+        scope.launch {
+            val res = UpdateChecker.downloadAndInstallApk(
+                context = context,
+                latestVersion = info.latestVersion,
+                downloadUrl = info.downloadUrl,
+                onProgress = { pct -> downloadProgress = pct },
+            )
+            updating = false
+            when (res) {
+                InstallResult.InstallerLaunched -> Unit
+                InstallResult.NeedsInstallPermission -> {
+                    Toast.makeText(
+                        context,
+                        "Allow 'Install unknown apps', then tap Update again",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+                is InstallResult.Failed -> {
+                    Toast.makeText(context, "Update failed: ${res.reason}", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -83,17 +155,48 @@ fun DeviceListScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                         )
-                        if (userEmail.isNotBlank()) {
-                            Text(
-                                text = userEmail,
-                                color = TerminalColors.TextMuted,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                            )
-                        }
+                        val subtitle = listOfNotNull(
+                            userEmail.ifBlank { null },
+                            BuildConfig.VERSION_NAME,
+                        ).joinToString(" • ")
+                        Text(
+                            text = subtitle,
+                            color = TerminalColors.TextMuted,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                        )
                     }
                 },
                 actions = {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Menu",
+                                tint = TerminalColors.TextMuted,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            containerColor = TerminalColors.SurfaceElevated,
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Check for updates",
+                                        color = TerminalColors.TextPrimary,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 13.sp,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    manualUpdateCheck()
+                                },
+                            )
+                        }
+                    }
                     IconButton(onClick = onSignOut) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -105,54 +208,122 @@ fun DeviceListScreen(
             )
         },
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val currentResult = resultState
-            when {
-                currentResult == null -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = TerminalColors.Accent)
+            val availableUpdate = updateInfo?.takeIf { it.available }
+            if (availableUpdate != null) {
+                UpdateBanner(
+                    info = availableUpdate,
+                    updating = updating,
+                    progressPct = downloadProgress,
+                    onUpdateClick = { startUpdate(availableUpdate) },
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val currentResult = resultState
+                when {
+                    currentResult == null -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = TerminalColors.Accent)
+                        }
                     }
-                }
-                currentResult.isFailure -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "RTDB Error: ${currentResult.exceptionOrNull()?.message}",
-                            color = TerminalColors.Error,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                }
-                else -> {
-                    val devices = currentResult.getOrDefault(emptyList())
-                    if (devices.isEmpty()) {
+                    currentResult.isFailure -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "No PCs registered yet.\nRun firebase_setup.py + python server.py on your PC.",
-                                color = TerminalColors.TextMuted,
+                                text = "RTDB Error: ${currentResult.exceptionOrNull()?.message}",
+                                color = TerminalColors.Error,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
                             )
                         }
-                    } else {
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(devices, key = { it.id }) { device ->
-                                DeviceCard(
-                                    device = device,
-                                    isOnline = device.isOnlineAt(nowSeconds),
-                                    nowSeconds = nowSeconds,
-                                    onClick = { onSelectDevice(device) },
+                    }
+                    else -> {
+                        val devices = currentResult.getOrDefault(emptyList())
+                        if (devices.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "No PCs registered yet.\nRun firebase_setup.py + python server.py on your PC.",
+                                    color = TerminalColors.TextMuted,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
                                 )
+                            }
+                        } else {
+                            LazyColumn(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(devices, key = { it.id }) { device ->
+                                    DeviceCard(
+                                        device = device,
+                                        isOnline = device.isOnlineAt(nowSeconds),
+                                        nowSeconds = nowSeconds,
+                                        onClick = { onSelectDevice(device) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(
+    info: UpdateInfo,
+    updating: Boolean,
+    progressPct: Int,
+    onUpdateClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = TerminalColors.SafeBg,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, TerminalColors.Accent),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Update available: ${info.latestVersion}",
+                    color = TerminalColors.Accent,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                )
+                Text(
+                    text = "Installed: ${BuildConfig.VERSION_NAME}",
+                    color = TerminalColors.TextMuted,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                )
+            }
+            Button(
+                onClick = onUpdateClick,
+                enabled = !updating,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TerminalColors.Accent,
+                    contentColor = TerminalColors.Bg,
+                ),
+            ) {
+                Text(
+                    text = if (updating) {
+                        if (progressPct > 0) "$progressPct%" else "..."
+                    } else {
+                        "Update"
+                    },
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
             }
         }
     }
