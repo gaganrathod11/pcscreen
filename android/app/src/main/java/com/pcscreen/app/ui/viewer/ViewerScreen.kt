@@ -83,6 +83,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.pcscreen.app.data.TunnelUrlHelper
 import com.pcscreen.app.ui.theme.TerminalColors
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import java.io.File
 
@@ -165,7 +166,8 @@ fun ViewerScreen(
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
 
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-    var pendingAudioPermissionReq by remember { mutableStateOf<PermissionRequest?>(null) }
+    val pendingPermissionRequest = remember { AtomicReference<PermissionRequest?>(null) }
+    val uiHandler = remember { Handler(Looper.getMainLooper()) }
 
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -191,10 +193,11 @@ fun ViewerScreen(
     val audioPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val req = pendingAudioPermissionReq
-        pendingAudioPermissionReq = null
-        if (req != null) {
-            if (granted) req.grant(req.resources) else req.deny()
+        uiHandler.post {
+            val req = pendingPermissionRequest.getAndSet(null) ?: return@post
+            runCatching {
+                if (granted) req.grant(req.resources) else req.deny()
+            }
         }
     }
 
@@ -209,7 +212,9 @@ fun ViewerScreen(
         onDispose {
             pendingFileCallback?.onReceiveValue(null)
             pendingFileCallback = null
-            pendingAudioPermissionReq = null
+            pendingPermissionRequest.getAndSet(null)?.let { stale ->
+                runCatching { stale.deny() }
+            }
             customViewCallback?.onCustomViewHidden()
             webViewRef?.apply {
                 stopLoading()
@@ -308,7 +313,6 @@ fun ViewerScreen(
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
-                                databaseEnabled = true
                                 allowFileAccess = true
                                 allowContentAccess = true
                                 mediaPlaybackRequiresUserGesture = false
@@ -468,20 +472,33 @@ fun ViewerScreen(
 
                                 override fun onPermissionRequest(request: PermissionRequest?) {
                                     if (request == null) return
-                                    val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
-                                    if (!wantsAudio) {
-                                        request.grant(request.resources)
-                                        return
+                                    uiHandler.post {
+                                        val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                                        if (!wantsAudio) {
+                                            runCatching { request.grant(request.resources) }
+                                            return@post
+                                        }
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            ctx,
+                                            Manifest.permission.RECORD_AUDIO,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            runCatching { request.grant(request.resources) }
+                                        } else {
+                                            pendingPermissionRequest.getAndSet(request)?.let { stale ->
+                                                runCatching { stale.deny() }
+                                            }
+                                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
                                     }
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        ctx,
-                                        Manifest.permission.RECORD_AUDIO,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) {
-                                        request.grant(request.resources)
-                                    } else {
-                                        pendingAudioPermissionReq = request
-                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+
+                                override fun onPermissionRequestCanceled(request: PermissionRequest?) {
+                                    uiHandler.post {
+                                        val pending = pendingPermissionRequest.get()
+                                        if (pending != null && (request == null || pending == request)) {
+                                            pendingPermissionRequest.compareAndSet(pending, null)
+                                        }
                                     }
                                 }
                             }
