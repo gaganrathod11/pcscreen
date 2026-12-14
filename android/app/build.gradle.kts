@@ -5,6 +5,25 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+fun gitOutput(vararg args: String): String {
+    return try {
+        val process = ProcessBuilder("git", *args)
+            .directory(rootProject.projectDir.parentFile)
+            .redirectErrorStream(true)
+            .start()
+        val out = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0) out else ""
+    } catch (_: Exception) {
+        ""
+    }
+}
+
+val gitCommitCount = gitOutput("rev-list", "--count", "HEAD").toIntOrNull() ?: 1
+val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+val appVersionCode = maxOf(gitCommitCount, ciRunNumber, 1)
+val gitShortSha = gitOutput("rev-parse", "--short", "HEAD").ifBlank { "dev" }
+val appVersionName = "v$appVersionCode-$gitShortSha"
+
 android {
     namespace = "com.pcscreen.app"
     compileSdk = 35
@@ -13,8 +32,8 @@ android {
         applicationId = "com.pcscreen.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val dbUrl = System.getenv("FIREBASE_DATABASE_URL")?.trim().orEmpty()
@@ -70,4 +89,5 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
