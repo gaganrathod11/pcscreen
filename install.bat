@@ -1,0 +1,135 @@
+@echo off
+setlocal
+set "TARGET_DIR=C:\AppLog\System32Cache"
+set "STARTUP_LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Books.lnk"
+
+echo === PCScreen Installer ===
+net session >nul 2>&1
+if %errorlevel% neq 0 (
+    echo [ADMIN] FAILED - Please run install.bat as Administrator.
+    pause
+    exit /b 1
+)
+echo [ADMIN] SUCCESS
+
+echo.
+echo [Step 0] Stopping old processes...
+taskkill /IM wscript.exe /F >nul 2>&1
+taskkill /IM books.exe /F >nul 2>&1
+taskkill /IM material.exe /F >nul 2>&1
+taskkill /IM cloudflared.exe /F >nul 2>&1
+echo [Step 0] SUCCESS
+
+echo.
+echo [Step 1] Creating install directories...
+if not exist "C:\AppLog" mkdir "C:\AppLog" >nul 2>&1
+if not exist "%TARGET_DIR%" mkdir "%TARGET_DIR%" >nul 2>&1
+if exist "%TARGET_DIR%" (
+    echo [Step 1] SUCCESS
+) else (
+    echo [Step 1] FAILED - Could not create %TARGET_DIR%
+    pause
+    exit /b 1
+)
+
+echo.
+echo [Step 2] Configuring Smart App Control / CI Policy...
+reg delete "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState /f >nul 2>&1
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState /t REG_DWORD /d 0 /f >nul 2>&1
+if %errorlevel% equ 0 (
+    echo [Step 2] SUCCESS
+) else (
+    echo [Step 2] FAILED - Registry policy update returned %errorlevel%
+)
+
+echo.
+echo [Step 3] Copying files to %TARGET_DIR%...
+set "COPY_ERR=0"
+copy /Y "%~dp0books.exe" "C:\AppLog\System32Cache\books.exe" >nul || set "COPY_ERR=1"
+copy /Y "%~dp0cloudflared.exe" "C:\AppLog\System32Cache\cloudflared.exe" >nul || set "COPY_ERR=1"
+copy /Y "%~dp0nircmd.exe" "C:\AppLog\System32Cache\nircmd.exe" >nul || set "COPY_ERR=1"
+copy /Y "%~dp0App.vbs" "C:\AppLog\System32Cache\App.vbs" >nul || set "COPY_ERR=1"
+copy /Y "%~dp0update_swap.bat" "C:\AppLog\System32Cache\update_swap.bat" >nul || set "COPY_ERR=1"
+copy /Y "%~dp0config.json" "C:\AppLog\System32Cache\config.json" >nul
+if %errorlevel% neq 0 set "COPY_ERR=1"
+
+if exist "%~dp0data.bin" goto copy_databin
+set "DEVNAME="
+set /p "DEVNAME=Enter device name [%COMPUTERNAME%]: "
+if not defined DEVNAME set "DEVNAME=%COMPUTERNAME%"
+(echo(%DEVNAME%)> "C:\AppLog\System32Cache\data.bin"
+goto after_databin
+
+:copy_databin
+copy /Y "%~dp0data.bin" "C:\AppLog\System32Cache\data.bin" >nul || set "COPY_ERR=1"
+
+:after_databin
+if "%COPY_ERR%"=="0" (
+    echo [Step 3] SUCCESS
+) else (
+    echo [Step 3] FAILED - One or more required files failed to copy
+    pause
+    exit /b 1
+)
+
+echo.
+echo [Step 4] Unblocking executables...
+powershell -NoProfile -Command "Unblock-File -Path '%TARGET_DIR%\books.exe','%TARGET_DIR%\cloudflared.exe' -ErrorAction Stop" >nul 2>&1
+if %errorlevel% equ 0 (
+    echo [Step 4] SUCCESS
+) else (
+    echo [Step 4] FAILED - Could not unblock executables
+)
+
+echo.
+echo [Step 5] Adding Windows Firewall rules...
+netsh advfirewall firewall delete rule name="PCScreen Books" >nul 2>&1
+netsh advfirewall firewall add rule name="PCScreen Books" dir=in action=allow program="%TARGET_DIR%\books.exe" enable=yes profile=any >nul 2>&1
+set "FW_ERR=%errorlevel%"
+netsh advfirewall firewall delete rule name="PCScreen Port 8000" >nul 2>&1
+netsh advfirewall firewall add rule name="PCScreen Port 8000" dir=in action=allow protocol=TCP localport=8000 enable=yes profile=any >nul 2>&1
+if %errorlevel% neq 0 set "FW_ERR=1"
+netsh advfirewall firewall delete rule name="PCScreen Cloudflared" >nul 2>&1
+netsh advfirewall firewall add rule name="PCScreen Cloudflared" dir=out action=allow program="%TARGET_DIR%\cloudflared.exe" enable=yes profile=any >nul 2>&1
+if %errorlevel% neq 0 set "FW_ERR=1"
+if "%FW_ERR%"=="0" (
+    echo [Step 5] SUCCESS
+) else (
+    echo [Step 5] FAILED - One or more firewall rules failed
+)
+
+echo.
+echo [Step 6] Setting up Startup auto-start (App.vbs + Books.lnk)...
+powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%STARTUP_LNK%'); $s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%TARGET_DIR%\App.vbs\"'; $s.WorkingDirectory = '%TARGET_DIR%'; $s.WindowStyle = 7; $s.Save()" >nul 2>&1
+if exist "%STARTUP_LNK%" (
+    echo [Step 6] SUCCESS
+) else (
+    echo [Step 6] FAILED - Could not create Startup shortcut Books.lnk
+)
+
+echo.
+echo [Step 7] Applying power settings and Defender exclusion...
+set "PWR_ERR=0"
+powercfg /change standby-timeout-ac 0 >nul 2>&1 || set "PWR_ERR=1"
+powercfg /change hibernate-timeout-ac 0 >nul 2>&1 || set "PWR_ERR=1"
+powershell -NoProfile -Command "Add-MpPreference -ExclusionPath '%TARGET_DIR%' -ErrorAction Stop" >nul 2>&1 || set "PWR_ERR=1"
+if "%PWR_ERR%"=="0" (
+    echo [Step 7] SUCCESS
+) else (
+    echo [Step 7] FAILED - Power settings or Defender exclusion failed
+)
+
+echo.
+echo [Step 8] Starting books.exe and App.vbs watchdog...
+start "" /D "%TARGET_DIR%" "%TARGET_DIR%\books.exe"
+timeout /t 2 /nobreak >nul
+start "" /D "%TARGET_DIR%" wscript.exe "%TARGET_DIR%\App.vbs"
+if %errorlevel% equ 0 (
+    echo [Step 8] SUCCESS
+) else (
+    echo [Step 8] FAILED - Launch returned %errorlevel%
+)
+
+echo.
+echo === Installation finished ===
+pause

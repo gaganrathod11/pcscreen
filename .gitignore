@@ -1,5 +1,6 @@
 # Secrets & per-PC local state (never commit)
 config.json
+config.pendrive.json
 devices.json
 device_id.txt
 data.bin
