@@ -2,6 +2,7 @@ package com.pcscreen.app
 
 import com.pcscreen.app.data.DeviceEntry
 import com.pcscreen.app.data.TunnelUrlHelper
+import com.pcscreen.app.data.UpdateChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +49,32 @@ class DeviceModelsUnitTest {
         assertEquals("secret.txt", TunnelUrlHelper.sanitizeDownloadFilename("../../etc/secret.txt"))
         assertEquals("file.zip", TunnelUrlHelper.sanitizeDownloadFilename("C:\\Users\\test\\file.zip"))
         assertEquals("download.bin", TunnelUrlHelper.sanitizeDownloadFilename("..."))
+    }
+
+    @Test
+    fun parsesLatestReleaseAndComparesVersion() {
+        val sampleJson = """
+            {
+              "tag_name": "v12",
+              "assets": [
+                {
+                  "name": "app-debug.apk",
+                  "browser_download_url": "https://github.com/gaganrathod11/pcscreen/releases/download/v12/app-debug.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val newer = UpdateChecker.parseLatestReleaseJson(sampleJson, currentVersionCode = 4)
+        assertTrue(newer.available)
+        assertEquals("v12", newer.latestVersion)
+        assertEquals(12, newer.latestCode)
+        assertTrue(newer.downloadUrl.endsWith("app-debug.apk"))
+
+        val same = UpdateChecker.parseLatestReleaseJson(sampleJson, currentVersionCode = 12)
+        assertFalse(same.available)
+
+        assertEquals(4, UpdateChecker.parseTagVersionNumber("v4"))
+        assertEquals(0, UpdateChecker.parseTagVersionNumber(""))
     }
 }
