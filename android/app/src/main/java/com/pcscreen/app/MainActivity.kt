@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,7 +18,6 @@ import com.pcscreen.app.ui.auth.LoginScreen
 import com.pcscreen.app.ui.devices.DeviceListScreen
 import com.pcscreen.app.ui.theme.PCScreenTheme
 import com.pcscreen.app.ui.viewer.ViewerScreen
-import com.pcscreen.app.ui.viewer.ViewerSessionViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,12 +74,10 @@ class MainActivity : ComponentActivity() {
                     ) { backStackEntry ->
                         val name = Uri.decode(backStackEntry.arguments?.getString("name").orEmpty())
                         val tunnelUrl = Uri.decode(backStackEntry.arguments?.getString("url").orEmpty())
-                        val sessionVm: ViewerSessionViewModel = viewModel(viewModelStoreOwner = backStackEntry)
 
                         ViewerScreen(
                             deviceName = name.ifBlank { "PC" },
                             tunnelUrl = tunnelUrl,
-                            viewModel = sessionVm,
                             onBack = { navController.popBackStack() },
                         )
                     }

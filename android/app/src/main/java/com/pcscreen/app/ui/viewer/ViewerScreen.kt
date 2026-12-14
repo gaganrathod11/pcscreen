@@ -1,12 +1,45 @@
 package com.pcscreen.app.ui.viewer
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.DownloadManager
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +51,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,157 +65,218 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pcscreen.app.network.StreamConnectionState
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import com.pcscreen.app.data.TunnelUrlHelper
 import com.pcscreen.app.ui.theme.TerminalColors
-import kotlin.math.min
-import kotlin.math.roundToInt
+import org.json.JSONObject
+import java.io.File
 
+private enum class PageStatus {
+    LOADING,
+    CONNECTED,
+    ERROR,
+}
+
+private class BlobDownloadBridge(
+    private val context: Context,
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun saveBlobAsBase64(filename: String?, mimeType: String?, base64Data: String?) {
+        if (base64Data.isNullOrBlank()) return
+        val bytes = try {
+            Base64.decode(base64Data, Base64.DEFAULT)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        val cleanMime = mimeType?.takeIf { it.contains("/") } ?: "application/octet-stream"
+        val extFallback = when {
+            cleanMime.contains("jpeg", true) -> "snap.jpg"
+            cleanMime.contains("png", true) -> "snap.png"
+            cleanMime.contains("webm", true) -> "recording.webm"
+            cleanMime.contains("mp4", true) -> "recording.mp4"
+            cleanMime.contains("text", true) -> "log.txt"
+            else -> "download.bin"
+        }
+        val safeName = TunnelUrlHelper.sanitizeDownloadFilename(filename, extFallback)
+
+        val savedOk = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, cleanMime)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Failed to create MediaStore download entry")
+                resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error("Failed to open download output stream")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                dir.mkdirs()
+                File(dir, safeName).writeBytes(bytes)
+            }
+        }.isSuccess
+
+        mainHandler.post {
+            val msg = if (savedOk) "Saved $safeName to Downloads" else "Failed to save $safeName"
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ViewerScreen(
     deviceName: String,
     tunnelUrl: String,
-    viewModel: ViewerSessionViewModel,
     onBack: () -> Unit,
 ) {
-    LaunchedEffect(tunnelUrl) {
-        viewModel.startSession(tunnelUrl)
+    val context = LocalContext.current
+    val targetUrl = remember(tunnelUrl) { TunnelUrlHelper.normalizeHttpsUrl(tunnelUrl) }
+
+    var pageStatus by remember { mutableStateOf(PageStatus.LOADING) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    var customView by remember { mutableStateOf<View?>(null) }
+    var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var pendingAudioPermissionReq by remember { mutableStateOf<PermissionRequest?>(null) }
+
+    val fileChooserLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val cb = pendingFileCallback
+        pendingFileCallback = null
+        if (cb == null) return@rememberLauncherForActivityResult
+
+        val data = result.data
+        val uris: Array<Uri>? = if (result.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip != null && clip.itemCount > 0) {
+                Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+            } else {
+                WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            }
+        } else {
+            null
+        }
+        cb.onReceiveValue(uris)
     }
 
-    val streamState by viewModel.streamState.collectAsState()
-    val streamError by viewModel.streamError.collectAsState()
-    val latestFrame by viewModel.latestFrame.collectAsState()
-    val controlConnected by viewModel.controlConnected.collectAsState()
-    val pcScreenSize by viewModel.pcScreenSize.collectAsState()
-    val screenPoweredOff by viewModel.screenPoweredOff.collectAsState()
-    val cursorState by viewModel.cursorState.collectAsState()
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val req = pendingAudioPermissionReq
+        pendingAudioPermissionReq = null
+        if (req != null) {
+            if (granted) req.grant(req.resources) else req.deny()
+        }
+    }
 
-    val activeSheet by viewModel.activeSheet.collectAsState()
-    val pendingPinSheet by viewModel.pendingPinSheet.collectAsState()
-    val inputLocked by viewModel.inputLocked.collectAsState()
-    val mouseDragging by viewModel.mouseDragging.collectAsState()
+    BackHandler(enabled = customView != null || canGoBack) {
+        when {
+            customView != null -> customViewCallback?.onCustomViewHidden()
+            webViewRef?.canGoBack() == true -> webViewRef?.goBack()
+        }
+    }
 
-    val terminalCwd by viewModel.terminalCwd.collectAsState()
-    val terminalLogs by viewModel.terminalLogs.collectAsState()
-    val filesListing by viewModel.filesListing.collectAsState()
-    val filesLoading by viewModel.filesLoading.collectAsState()
-    val processes by viewModel.processes.collectAsState()
-    val processesError by viewModel.processesError.collectAsState()
-    val processesStatus by viewModel.processesStatus.collectAsState()
-    val processesLoading by viewModel.processesLoading.collectAsState()
-    val aiLogs by viewModel.aiLogs.collectAsState()
-    val aiInFlight by viewModel.aiInFlight.collectAsState()
-
-    var pointerMode by remember { mutableStateOf(PointerMode.TRACKPAD) }
-    var zoomScale by remember { mutableFloatStateOf(1f) }
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
-
-    // Mandatory post-render ack (Contract v1.0): send {"ack": fid} only once frame is rendered
-    LaunchedEffect(latestFrame?.fid) {
-        val fid = latestFrame?.fid ?: return@LaunchedEffect
-        viewModel.ackFrame(fid)
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = null
+            pendingAudioPermissionReq = null
+            customViewCallback?.onCustomViewHidden()
+            webViewRef?.apply {
+                stopLoading()
+                onPause()
+                destroy()
+            }
+            webViewRef = null
+        }
     }
 
     Scaffold(
         containerColor = TerminalColors.Bg,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TerminalColors.Surface)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TerminalColors.Accent)
-                }
-                Column(modifier = Modifier.weight(1f)) {
+            if (customView == null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(TerminalColors.Surface)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = {
+                        val wv = webViewRef
+                        if (wv != null && wv.canGoBack()) {
+                            wv.goBack()
+                        } else {
+                            onBack()
+                        }
+                    }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = TerminalColors.Accent,
+                        )
+                    }
+
                     Text(
                         text = deviceName,
                         color = TerminalColors.TextPrimary,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f),
                     )
-                    val statusText = buildString {
-                        append(streamState.name)
-                        append(if (controlConnected) " • CTRL OK" else " • CTRL ...")
-                        if (screenPoweredOff) append(" • SCREEN OFF")
-                    }
-                    Text(
-                        text = statusText,
-                        color = if (streamState == StreamConnectionState.CONNECTED) TerminalColors.Accent else TerminalColors.Warn,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                    )
-                }
-                PointerModeChip("PAD", pointerMode == PointerMode.TRACKPAD) { pointerMode = PointerMode.TRACKPAD }
-                Spacer(Modifier.width(4.dp))
-                PointerModeChip("TOUCH", pointerMode == PointerMode.DIRECT_TOUCH) { pointerMode = PointerMode.DIRECT_TOUCH }
-                Spacer(Modifier.width(4.dp))
-                PointerModeChip("ZOOM", pointerMode == PointerMode.ZOOM_PAN) { pointerMode = PointerMode.ZOOM_PAN }
-                IconButton(onClick = { viewModel.reconnect() }) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reconnect", tint = TerminalColors.TextMuted)
-                }
-            }
-        },
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(TerminalColors.Surface)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // Mouse click strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ToolChip("L CLICK", Modifier.weight(1f), false) { viewModel.click() }
-                    ToolChip(if (mouseDragging) "DRAG ON" else "DRAG", Modifier.weight(1f), mouseDragging) {
-                        viewModel.toggleMouseDrag()
-                    }
-                    ToolChip("DBL", Modifier.weight(1f), false) { viewModel.doubleClick() }
-                    ToolChip("R CLICK", Modifier.weight(1f), false) { viewModel.rightClick() }
-                }
 
-                // Always-visible Tools row (matches index.html layout + AI CMD)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ToolChip("🤖 AI CMD", highlight = true) { viewModel.openTool(ViewerToolSheet.AI_CMD) }
-                    ToolChip("KEY") { viewModel.openTool(ViewerToolSheet.KEYBOARD) }
-                    ToolChip("CMD") { viewModel.openTool(ViewerToolSheet.CMD) }
-                    ToolChip("FILES") { viewModel.openTool(ViewerToolSheet.FILES) }
-                    ToolChip("PROC") { viewModel.openTool(ViewerToolSheet.PROCESSES) }
-                    ToolChip("MSG") { viewModel.openTool(ViewerToolSheet.POPUP) }
-                    ToolChip(if (inputLocked) "UNLOCK" else "LOCK", highlight = inputLocked) { viewModel.toggleInputLock() }
-                    ToolChip(if (screenPoweredOff) "SCR ON" else "SCR OFF", highlight = screenPoweredOff) {
-                        viewModel.toggleScreenPower()
+                    val dotColor = when (pageStatus) {
+                        PageStatus.CONNECTED -> TerminalColors.Accent
+                        PageStatus.LOADING -> TerminalColors.Warn
+                        PageStatus.ERROR -> TerminalColors.Error
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(onClick = {
+                        loadError = null
+                        pageStatus = PageStatus.LOADING
+                        webViewRef?.reload()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Reload",
+                            tint = TerminalColors.TextMuted,
+                        )
                     }
                 }
             }
@@ -190,273 +286,339 @@ fun ViewerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(Color.Black)
-                .onSizeChanged { canvasSize = it }
-                .pointerInput(pointerMode, latestFrame?.width, latestFrame?.height, zoomScale, panOffset) {
-                    when (pointerMode) {
-                        PointerMode.ZOOM_PAN -> {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val nextZoom = (zoomScale * zoom).coerceIn(1f, 4f)
-                                zoomScale = nextZoom
-                                panOffset = if (nextZoom <= 1.01f) Offset.Zero else panOffset + pan
-                            }
-                        }
-                        PointerMode.TRACKPAD -> {
-                            detectDragGestures(
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    viewModel.moveRelative(dragAmount.x * 1.4f, dragAmount.y * 1.4f)
-                                }
-                            )
-                        }
-                        PointerMode.DIRECT_TOUCH -> {
-                            // Handled by tap detector below
-                        }
-                    }
-                }
-                .pointerInput(pointerMode, latestFrame?.width, latestFrame?.height, zoomScale, panOffset, canvasSize) {
-                    detectTapGestures(
-                        onTap = { pos ->
-                            if (pointerMode == PointerMode.DIRECT_TOUCH) {
-                                mapToNormalized(pos, canvasSize, latestFrame?.width ?: pcScreenSize.first, latestFrame?.height ?: pcScreenSize.second, zoomScale, panOffset)
-                                    ?.let { (nx, ny) -> viewModel.clickAt(nx, ny) }
-                            } else if (pointerMode == PointerMode.TRACKPAD) {
-                                viewModel.click()
-                            }
-                        },
-                        onDoubleTap = { pos ->
-                            when (pointerMode) {
-                                PointerMode.DIRECT_TOUCH -> {
-                                    mapToNormalized(pos, canvasSize, latestFrame?.width ?: pcScreenSize.first, latestFrame?.height ?: pcScreenSize.second, zoomScale, panOffset)
-                                        ?.let { (nx, ny) -> viewModel.dblClickAt(nx, ny) }
-                                }
-                                PointerMode.TRACKPAD -> viewModel.doubleClick()
-                                PointerMode.ZOOM_PAN -> {
-                                    zoomScale = 1f
-                                    panOffset = Offset.Zero
-                                }
-                            }
-                        },
-                        onLongPress = { pos ->
-                            if (pointerMode == PointerMode.DIRECT_TOUCH) {
-                                mapToNormalized(pos, canvasSize, latestFrame?.width ?: pcScreenSize.first, latestFrame?.height ?: pcScreenSize.second, zoomScale, panOffset)
-                                    ?.let { (nx, ny) -> viewModel.rightClickAt(nx, ny) }
-                            } else if (pointerMode == PointerMode.TRACKPAD) {
-                                viewModel.rightClick()
-                            }
-                        },
-                    )
-                },
-            contentAlignment = Alignment.Center,
+                .background(Color.Black),
         ) {
-            val frame = latestFrame
-            if (frame == null) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = TerminalColors.Accent)
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = streamError ?: "Connecting to $deviceName...",
-                        color = if (streamError != null) TerminalColors.Error else TerminalColors.TextMuted,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
+            if (targetUrl.isBlank()) {
+                ErrorOverlay(
+                    message = "Device has no active tunnel URL.",
+                    onRetry = onBack,
+                    retryLabel = "BACK TO DEVICES",
+                )
+            } else {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                            setBackgroundColor(android.graphics.Color.BLACK)
+
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = true
+                                databaseEnabled = true
+                                allowFileAccess = true
+                                allowContentAccess = true
+                                mediaPlaybackRequiresUserGesture = false
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                setSupportZoom(true)
+                                builtInZoomControls = true
+                                displayZoomControls = false
+                                setSupportMultipleWindows(true)
+                                javaScriptCanOpenWindowsAutomatically = true
+                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            }
+
+                            addJavascriptInterface(BlobDownloadBridge(ctx.applicationContext), "AndroidBridge")
+                            CookieManager.getInstance().setAcceptCookie(true)
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+
+                            setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                                if (url.isNullOrBlank()) return@DownloadListener
+                                val guessedName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                                if (url.startsWith("blob:", ignoreCase = true)) {
+                                    val safeUrlJson = JSONObject.quote(url)
+                                    val safeFallbackJson = JSONObject.quote(guessedName)
+                                    val js = """
+                                        (async () => {
+                                            try {
+                                                const u = $safeUrlJson;
+                                                const anchor = Array.from(document.querySelectorAll('a[download]')).find(a => a.href === u);
+                                                const name = (anchor && anchor.getAttribute('download')) || $safeFallbackJson;
+                                                const resp = await fetch(u);
+                                                const blob = await resp.blob();
+                                                const reader = new FileReader();
+                                                reader.onload = () => {
+                                                    const parts = String(reader.result || '').split(',');
+                                                    if (parts.length > 1) {
+                                                        AndroidBridge.saveBlobAsBase64(name, blob.type || '', parts[1]);
+                                                    }
+                                                };
+                                                reader.readAsDataURL(blob);
+                                            } catch (e) {}
+                                        })();
+                                    """.trimIndent()
+                                    evaluateJavascript(js, null)
+                                } else {
+                                    enqueueHttpDownload(ctx, url, userAgent, guessedName)
+                                }
+                            })
+
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                    pageStatus = PageStatus.LOADING
+                                    loadError = null
+                                    canGoBack = view?.canGoBack() == true
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (loadError == null) {
+                                        pageStatus = PageStatus.CONNECTED
+                                    }
+                                    canGoBack = view?.canGoBack() == true
+                                }
+
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    error: WebResourceError?,
+                                ) {
+                                    if (request?.isForMainFrame == true) {
+                                        pageStatus = PageStatus.ERROR
+                                        loadError = error?.description?.toString()
+                                            ?.ifBlank { "Unable to reach PC dashboard" }
+                                            ?: "Unable to reach PC dashboard"
+                                    }
+                                }
+
+                                @SuppressLint("WebViewClientOnReceivedSslError")
+                                override fun onReceivedSslError(
+                                    view: WebView?,
+                                    handler: SslErrorHandler?,
+                                    error: SslError?,
+                                ) {
+                                    val host = runCatching { Uri.parse(error?.url).host }.getOrNull()
+                                    if (TunnelUrlHelper.isAllowedSslFallbackHost(host)) {
+                                        handler?.proceed()
+                                    } else {
+                                        handler?.cancel()
+                                        pageStatus = PageStatus.ERROR
+                                        loadError = "Untrusted SSL certificate for host: ${host ?: "unknown"}"
+                                    }
+                                }
+                            }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                    if (customView != null) {
+                                        callback?.onCustomViewHidden()
+                                        return
+                                    }
+                                    customView = view
+                                    customViewCallback = callback
+                                }
+
+                                override fun onHideCustomView() {
+                                    customView = null
+                                    customViewCallback?.onCustomViewHidden()
+                                    customViewCallback = null
+                                }
+
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?,
+                                ): Boolean {
+                                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                    val temp = WebView(ctx).apply {
+                                        webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                v: WebView?,
+                                                request: WebResourceRequest?,
+                                            ): Boolean {
+                                                val target = request?.url?.toString()
+                                                if (!target.isNullOrBlank()) {
+                                                    view?.loadUrl(target)
+                                                }
+                                                destroy()
+                                                return true
+                                            }
+                                        }
+                                    }
+                                    transport.webView = temp
+                                    resultMsg.sendToTarget()
+                                    return true
+                                }
+
+                                override fun onShowFileChooser(
+                                    webView: WebView?,
+                                    filePathCallback: ValueCallback<Array<Uri>>?,
+                                    fileChooserParams: FileChooserParams?,
+                                ): Boolean {
+                                    pendingFileCallback?.onReceiveValue(null)
+                                    pendingFileCallback = filePathCallback
+                                    val intent = runCatching { fileChooserParams?.createIntent() }.getOrNull()
+                                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                            addCategory(Intent.CATEGORY_OPENABLE)
+                                            type = "*/*"
+                                        }
+                                    return try {
+                                        fileChooserLauncher.launch(intent)
+                                        true
+                                    } catch (_: Exception) {
+                                        pendingFileCallback?.onReceiveValue(null)
+                                        pendingFileCallback = null
+                                        false
+                                    }
+                                }
+
+                                override fun onPermissionRequest(request: PermissionRequest?) {
+                                    if (request == null) return
+                                    val wantsAudio = request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                                    if (!wantsAudio) {
+                                        request.grant(request.resources)
+                                        return
+                                    }
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        ctx,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        request.grant(request.resources)
+                                    } else {
+                                        pendingAudioPermissionReq = request
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+                            }
+
+                            webViewRef = this
+                            loadUrl(targetUrl)
+                        }
+                    },
+                )
+
+                if (pageStatus == PageStatus.LOADING && loadError == null) {
+                    CircularProgressIndicator(
+                        color = TerminalColors.Accent,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
-            } else {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val dest = computeFitRect(
-                        canvasW = size.width,
-                        canvasH = size.height,
-                        imgW = frame.width.toFloat(),
-                        imgH = frame.height.toFloat(),
-                        zoom = zoomScale,
-                        pan = panOffset,
-                    )
-                    drawImage(
-                        image = frame.image,
-                        srcOffset = IntOffset.Zero,
-                        srcSize = IntSize(frame.width, frame.height),
-                        dstOffset = IntOffset(dest.left.roundToInt(), dest.top.roundToInt()),
-                        dstSize = IntSize(dest.width.roundToInt(), dest.height.roundToInt()),
-                        filterQuality = FilterQuality.Low,
-                    )
 
-                    val pcW = pcScreenSize.first.coerceAtLeast(1).toFloat()
-                    val pcH = pcScreenSize.second.coerceAtLeast(1).toFloat()
-                    val curX = dest.left + (cursorState.x / pcW) * dest.width
-                    val curY = dest.top + (cursorState.y / pcH) * dest.height
-                    val curImg = cursorState.image
-                    if (curImg != null && cursorState.width > 0 && cursorState.height > 0) {
-                        val scaleX = dest.width / pcW
-                        val scaleY = dest.height / pcH
-                        val drawW = (cursorState.width * scaleX).coerceAtLeast(14f).roundToInt()
-                        val drawH = (cursorState.height * scaleY).coerceAtLeast(14f).roundToInt()
-                        val hotOffsetX = cursorState.hotspotX * (drawW.toFloat() / cursorState.width)
-                        val hotOffsetY = cursorState.hotspotY * (drawH.toFloat() / cursorState.height)
-                        drawImage(
-                            image = curImg,
-                            dstOffset = IntOffset((curX - hotOffsetX).roundToInt(), (curY - hotOffsetY).roundToInt()),
-                            dstSize = IntSize(drawW, drawH),
-                        )
-                    } else {
-                        drawCircle(
-                            color = TerminalColors.Accent,
-                            radius = 6f,
-                            center = Offset(curX, curY),
-                        )
-                    }
+                if (loadError != null) {
+                    ErrorOverlay(
+                        message = loadError!!,
+                        onRetry = {
+                            loadError = null
+                            pageStatus = PageStatus.LOADING
+                            webViewRef?.reload()
+                        },
+                        retryLabel = "RETRY",
+                    )
+                }
+
+                val fsView = customView
+                if (fsView != null) {
+                    AndroidView(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black),
+                        factory = { ctx ->
+                            FrameLayout(ctx).apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                                (fsView.parent as? ViewGroup)?.removeView(fsView)
+                                addView(
+                                    fsView,
+                                    FrameLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
     }
-
-    if (pendingPinSheet != null) {
-        PinPromptDialog(
-            onSubmit = { viewModel.submitPin(it) },
-            onDismiss = { viewModel.dismissPinPrompt() },
-        )
-    }
-
-    when (activeSheet) {
-        ViewerToolSheet.NONE -> Unit
-        ViewerToolSheet.KEYBOARD -> KeyboardSheet(
-            onTypeText = { viewModel.typeText(it) },
-            onPressKey = { viewModel.pressKey(it) },
-            onHotkey = { viewModel.hotkey(it) },
-            onDismiss = { viewModel.closeSheet() },
-        )
-        ViewerToolSheet.POPUP -> PopupMessageDialog(
-            onSend = { viewModel.sendPopup(it) },
-            onDismiss = { viewModel.closeSheet() },
-        )
-        ViewerToolSheet.CMD -> TerminalSheet(
-            cwd = terminalCwd,
-            logs = terminalLogs,
-            onRunCommand = { viewModel.runTerminalCommand(it) },
-            onClear = { viewModel.clearTerminal() },
-            onDismiss = { viewModel.closeSheet() },
-        )
-        ViewerToolSheet.FILES -> FilesSheet(
-            listing = filesListing,
-            loading = filesLoading,
-            onNavigate = { viewModel.browsePath(it) },
-            onNavigateUp = { viewModel.navigateUpDirectory() },
-            onOpenOnPc = { viewModel.openFileOnPc(it) },
-            onDownload = { path, name, isZip -> viewModel.downloadRemoteItem(path, name, isZip) },
-            onDismiss = { viewModel.closeSheet() },
-        )
-        ViewerToolSheet.PROCESSES -> ProcessesSheet(
-            processes = processes,
-            error = processesError,
-            statusMessage = processesStatus,
-            loading = processesLoading,
-            onRefresh = { viewModel.refreshProcesses() },
-            onKill = { viewModel.killProcess(it) },
-            onDismiss = { viewModel.closeSheet() },
-        )
-        ViewerToolSheet.AI_CMD -> AiCmdSheet(
-            logs = aiLogs,
-            inFlight = aiInFlight,
-            onSubmit = { viewModel.submitAiRequest(it) },
-            onApproveWarn = { id, cmd -> viewModel.approveWarnCommand(id, cmd) },
-            onCancelWarn = { id -> viewModel.cancelWarnCommand(id) },
-            onClear = { viewModel.clearAiSession() },
-            onDismiss = { viewModel.closeSheet() },
-        )
-    }
 }
 
-private data class FitRect(val left: Float, val top: Float, val width: Float, val height: Float)
-
-private fun computeFitRect(
-    canvasW: Float,
-    canvasH: Float,
-    imgW: Float,
-    imgH: Float,
-    zoom: Float,
-    pan: Offset,
-): FitRect {
-    if (canvasW <= 0f || canvasH <= 0f || imgW <= 0f || imgH <= 0f) {
-        return FitRect(0f, 0f, canvasW.coerceAtLeast(1f), canvasH.coerceAtLeast(1f))
-    }
-    val baseScale = min(canvasW / imgW, canvasH / imgH)
-    val scaledW = imgW * baseScale * zoom
-    val scaledH = imgH * baseScale * zoom
-    val left = (canvasW - scaledW) / 2f + pan.x
-    val top = (canvasH - scaledH) / 2f + pan.y
-    return FitRect(left, top, scaledW, scaledH)
-}
-
-private fun mapToNormalized(
-    tap: Offset,
-    canvasSize: IntSize,
-    imgW: Int,
-    imgH: Int,
-    zoom: Float,
-    pan: Offset,
-): Pair<Float, Float>? {
-    if (canvasSize.width <= 0 || canvasSize.height <= 0 || imgW <= 0 || imgH <= 0) return null
-    val rect = computeFitRect(
-        canvasSize.width.toFloat(),
-        canvasSize.height.toFloat(),
-        imgW.toFloat(),
-        imgH.toFloat(),
-        zoom,
-        pan,
-    )
-    val nx = ((tap.x - rect.left) / rect.width).coerceIn(0f, 1f)
-    val ny = ((tap.y - rect.top) / rect.height).coerceIn(0f, 1f)
-    return nx to ny
-}
-
-@Composable
-private fun PointerModeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun enqueueHttpDownload(
+    context: Context,
+    url: String,
+    userAgent: String?,
+    filename: String,
 ) {
-    Surface(
-        onClick = onClick,
-        color = if (selected) TerminalColors.Accent else TerminalColors.SurfaceElevated,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, if (selected) TerminalColors.Accent else TerminalColors.Border),
-    ) {
-        Text(
-            text = label,
-            color = if (selected) TerminalColors.Bg else TerminalColors.TextMuted,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-        )
+    val safeName = TunnelUrlHelper.sanitizeDownloadFilename(filename, "download.bin")
+    runCatching {
+        val req = DownloadManager.Request(Uri.parse(url))
+            .setTitle(safeName)
+            .setDescription("Downloading from PC")
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
+
+        val cookie = CookieManager.getInstance().getCookie(url)
+        if (!cookie.isNullOrBlank()) req.addRequestHeader("Cookie", cookie)
+        if (!userAgent.isNullOrBlank()) req.addRequestHeader("User-Agent", userAgent)
+
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        dm.enqueue(req)
+    }.onSuccess {
+        Toast.makeText(context, "Downloading $safeName...", Toast.LENGTH_SHORT).show()
+    }.onFailure { err ->
+        Toast.makeText(context, "Download failed: ${err.message}", Toast.LENGTH_LONG).show()
     }
 }
 
 @Composable
-private fun ToolChip(
-    label: String,
-    modifier: Modifier = Modifier,
-    highlight: Boolean = false,
-    onClick: () -> Unit,
+private fun ErrorOverlay(
+    message: String,
+    onRetry: () -> Unit,
+    retryLabel: String,
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        color = if (highlight) TerminalColors.AccentDim else TerminalColors.SurfaceElevated,
-        shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (highlight) TerminalColors.Accent else TerminalColors.Border),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(TerminalColors.Bg.copy(alpha = 0.94f))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center,
+        Surface(
+            color = TerminalColors.Surface,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TerminalColors.Error.copy(alpha = 0.6f)),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = label,
-                color = if (highlight) TerminalColors.Accent else TerminalColors.TextPrimary,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                maxLines = 1,
-            )
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "CONNECTION ERROR",
+                    color = TerminalColors.Error,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
+                Text(
+                    text = message,
+                    color = TerminalColors.TextPrimary,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TerminalColors.Accent,
+                        contentColor = TerminalColors.Bg,
+                    ),
+                ) {
+                    Text(
+                        text = retryLabel,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 }
