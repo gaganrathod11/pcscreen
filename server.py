@@ -729,15 +729,8 @@ _AI_SYSTEM_INSTRUCTION = (
 )
 
 def _load_config_dict(config_path: str = CONFIG_FILE) -> dict:
-    """Read config.json next to the script/exe."""
-    try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return data
-    except (OSError, json.JSONDecodeError, ValueError):
-        pass
-    return {}
+    """Read config.json next to the script/exe (with DPAPI decrypt/in-place encryption)."""
+    return firebase_sync.load_config_dict(config_path)
 
 
 def _load_gemini_api_key(config_path: str = CONFIG_FILE) -> str:

@@ -17,16 +17,26 @@ CONFIG_FILE = os.path.join(APP_DIR, "config.json")
 
 def _load_config(config_path: str = CONFIG_FILE) -> dict:
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return data
-    except (OSError, json.JSONDecodeError, ValueError):
-        pass
+        import firebase_sync
+        return firebase_sync.load_config_dict(config_path, encrypt_plaintext=False)
+    except Exception:
+        try:
+            with open(config_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
     return {}
 
 
 def _save_config_atomic(config_data: dict, config_path: str = CONFIG_FILE) -> None:
+    try:
+        import firebase_sync
+        firebase_sync.save_config_dict_atomic(config_path, config_data)
+        return
+    except Exception:
+        pass
     target_dir = os.path.dirname(os.path.abspath(config_path)) or "."
     os.makedirs(target_dir, exist_ok=True)
     tmp_path = None

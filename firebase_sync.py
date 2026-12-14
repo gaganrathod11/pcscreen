@@ -1,3 +1,6 @@
+import base64
+import ctypes
+from ctypes import wintypes
 import json
 import os
 import platform
@@ -8,19 +11,111 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+_DPAPI_ENVELOPE_KEY = "__dpapi__"
+_DPAPI_VERSION = 1
+_DPAPI_BLOB_KEY = "blob"
+_CRYPTPROTECT_UI_FORBIDDEN = 0x01
+_config_io_lock = threading.RLock()
 
-def _load_json_dict(path: str) -> dict:
+
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [
+        ("cbData", wintypes.DWORD),
+        ("pbData", ctypes.POINTER(ctypes.c_ubyte)),
+    ]
+
+
+def _dpapi_available() -> bool:
+    return os.name == "nt"
+
+
+def _dpapi_protect(plaintext: bytes) -> bytes:
+    """Encrypt bytes using Windows DPAPI in CurrentUser scope."""
+    if not _dpapi_available():
+        raise OSError("Windows DPAPI is only available on Windows.")
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        wintypes.LPCWSTR,
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    buf = (ctypes.c_ubyte * max(1, len(plaintext))).from_buffer_copy(plaintext or b"\x00")
+    in_blob = _DATA_BLOB(len(plaintext), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptProtectData(
+        ctypes.byref(in_blob),
+        None,
+        None,
+        None,
+        None,
+        _CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    ):
+        raise ctypes.WinError()
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return data
-    except (OSError, json.JSONDecodeError, ValueError):
-        pass
-    return {}
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        if out_blob.pbData:
+            kernel32.LocalFree(out_blob.pbData)
 
 
-def _save_json_dict_atomic(path: str, data: dict) -> None:
+def _dpapi_unprotect(cipher_blob: bytes) -> bytes:
+    """Decrypt CurrentUser-scoped Windows DPAPI bytes in memory."""
+    if not _dpapi_available():
+        raise OSError("Windows DPAPI is only available on Windows.")
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.POINTER(_DATA_BLOB),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(_DATA_BLOB),
+    ]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+
+    buf = (ctypes.c_ubyte * max(1, len(cipher_blob))).from_buffer_copy(cipher_blob or b"\x00")
+    in_blob = _DATA_BLOB(len(cipher_blob), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte)))
+    out_blob = _DATA_BLOB()
+    if not crypt32.CryptUnprotectData(
+        ctypes.byref(in_blob),
+        None,
+        None,
+        None,
+        None,
+        _CRYPTPROTECT_UI_FORBIDDEN,
+        ctypes.byref(out_blob),
+    ):
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        if out_blob.pbData:
+            kernel32.LocalFree(out_blob.pbData)
+
+
+def _is_dpapi_envelope(data: object) -> bool:
+    return (
+        isinstance(data, dict)
+        and data.get(_DPAPI_ENVELOPE_KEY) == _DPAPI_VERSION
+        and isinstance(data.get(_DPAPI_BLOB_KEY), str)
+    )
+
+
+def _write_json_atomic_raw(path: str, data: dict) -> None:
     target_dir = os.path.dirname(os.path.abspath(path)) or "."
     os.makedirs(target_dir, exist_ok=True)
     tmp_path = None
@@ -43,6 +138,63 @@ def _save_json_dict_atomic(path: str, data: dict) -> None:
                 os.remove(tmp_path)
             except OSError:
                 pass
+
+
+def save_config_dict_atomic(path: str, data: dict, *, encrypt: bool = True) -> None:
+    """Atomically write config dict, encrypting with CurrentUser DPAPI when available."""
+    with _config_io_lock:
+        payload = data
+        if encrypt and _dpapi_available():
+            try:
+                raw_json = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+                protected = _dpapi_protect(raw_json)
+                payload = {
+                    _DPAPI_ENVELOPE_KEY: _DPAPI_VERSION,
+                    _DPAPI_BLOB_KEY: base64.b64encode(protected).decode("ascii"),
+                }
+            except Exception as exc:
+                print(f"Warning: DPAPI encryption failed; keeping plaintext fallback ({exc}).")
+                payload = data
+        _write_json_atomic_raw(path, payload)
+
+
+def load_config_dict(path: str, *, encrypt_plaintext: bool = True) -> dict:
+    """Load config.json, decrypting DPAPI or migrating plaintext in-place on first load."""
+    with _config_io_lock:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError, ValueError):
+            return {}
+
+        if not isinstance(data, dict):
+            return {}
+
+        if _is_dpapi_envelope(data):
+            try:
+                cipher_bytes = base64.b64decode(data[_DPAPI_BLOB_KEY].encode("ascii"), validate=True)
+                plain_bytes = _dpapi_unprotect(cipher_bytes)
+                inner = json.loads(plain_bytes.decode("utf-8"))
+                if isinstance(inner, dict):
+                    return inner
+            except Exception as exc:
+                print(f"Warning: could not decrypt DPAPI config '{path}': {exc}")
+            return {}
+
+        if encrypt_plaintext and _dpapi_available():
+            try:
+                save_config_dict_atomic(path, data, encrypt=True)
+            except Exception as exc:
+                print(f"Warning: could not encrypt '{path}' in-place ({exc}); using plaintext fallback.")
+        return data
+
+
+def _load_json_dict(path: str) -> dict:
+    return load_config_dict(path)
+
+
+def _save_json_dict_atomic(path: str, data: dict) -> None:
+    save_config_dict_atomic(path, data)
 
 
 def exchange_refresh_token(
