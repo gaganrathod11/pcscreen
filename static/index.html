@@ -1,0 +1,4025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>PCScreen://Pro</title>
+<script src="https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.min.js"></script>
+<style>
+  :root{
+    --bg:#04070a; --panel:rgba(11,18,23,.9); --panel2:rgba(255,255,255,.045);
+    --line:rgba(52,211,153,.22); --line2:rgba(255,255,255,.09);
+    --text:#e1ebe5; --dim:#74887e; --acc:#34d399; --acc2:#22d3ee; --bad:#f87171; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;font-family:ui-monospace,'Cascadia Code','JetBrains Mono',Consolas,Menlo,monospace;-webkit-tap-highlight-color:transparent;}
+  body{
+    min-height:100vh; color:var(--text); background:var(--bg);
+    background-image:
+      radial-gradient(800px 400px at 50% -10%, rgba(52,211,153,.07), transparent 70%),
+      linear-gradient(rgba(52,211,153,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(52,211,153,.03) 1px, transparent 1px);
+    background-size:auto, 34px 34px, 34px 34px;
+    display:flex; justify-content:center;
+    padding:14px 12px calc(16px + env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px;}
+  .layout-main{display:flex;flex-direction:column;gap:12px;width:100%;}
+
+  .app-header{display:flex;justify-content:space-between;align-items:center;padding:4px 2px 0;}
+  .brand{display:flex;align-items:center;gap:10px;}
+  .brand-badge{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:rgba(52,211,153,.08);display:grid;place-items:center;color:var(--acc);flex:none;}
+  .brand-badge svg{width:20px;height:20px;}
+  .brand h1{font-size:15px;font-weight:700;letter-spacing:.5px;color:var(--text);}
+  .brand h1 b{color:var(--acc);font-weight:700;}
+  .pro-tag{font-size:9px;color:var(--acc2);border:1px solid rgba(34,211,238,.35);padding:2px 6px;border-radius:4px;margin-left:6px;letter-spacing:1px;}
+
+  .status-pill{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:600;padding:7px 12px;border-radius:6px;background:var(--panel);border:1px solid var(--line2);color:var(--dim);flex:none;letter-spacing:1px;}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--warn);animation:pulse 1.4s infinite;flex:none;}
+  .status-pill.online{color:var(--acc);border-color:var(--line);} .status-pill.online .dot{background:var(--acc);box-shadow:0 0 8px var(--acc);}
+
+  .card{background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:14px;backdrop-filter:blur(12px);}
+  .card-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;}
+  .card-title{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:2px;}
+  .card-title::before{content:'// ';color:var(--acc);}
+  .chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
+  .chip{font-size:9px;font-weight:600;padding:4px 8px;border-radius:4px;background:var(--panel2);border:1px solid var(--line2);color:var(--dim);letter-spacing:1px;}
+  .chip.on{color:var(--acc);border-color:var(--line);}
+  .chip.net.good{color:var(--acc);border-color:var(--line);}
+  .chip.net.mid{color:var(--warn);border-color:rgba(251,191,36,.35);}
+  .chip.net.bad{color:var(--bad);border-color:rgba(248,113,113,.4);}
+
+  .toggle-wrap{display:flex;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:3px;margin-bottom:10px;}
+  .toggle-btn{flex:1;padding:10px;text-align:center;font-size:12px;font-weight:700;border-radius:6px;cursor:pointer;color:var(--dim);letter-spacing:1px;transition:all .2s;}
+  .toggle-btn.active{background:rgba(52,211,153,.12);color:var(--acc);box-shadow:0 0 0 1px var(--line) inset;}
+
+  .preset-row{display:flex;gap:6px;margin-bottom:10px;}
+  .preset-btn{flex:1;padding:7px 4px;font-size:10px;font-weight:700;letter-spacing:.8px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);color:var(--dim);cursor:pointer;text-align:center;}
+  .preset-btn.active{color:var(--acc2);border-color:rgba(34,211,238,.45);background:rgba(34,211,238,.1);}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .btn{min-height:44px;font-size:12px;font-weight:700;letter-spacing:1px;border:1px solid var(--line2);border-radius:8px;color:var(--text);background:var(--panel2);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;transition:transform .12s;}
+  .btn:active{transform:scale(.97);}
+  .btn.primary{color:var(--acc);border-color:var(--line);background:rgba(52,211,153,.1);}
+  .btn.danger{color:var(--bad);border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.08);}
+  .btn.accent{color:var(--acc2);border-color:rgba(34,211,238,.35);background:rgba(34,211,238,.07);}
+  .btn.record{color:var(--bad);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.08);}
+  .btn.record.recording{animation:pulse 1.5s infinite;}
+
+  .viewer{display:none;position:relative;margin-top:12px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:16/9;user-select:none;touch-action:none;}
+  .viewer.show{display:block;}
+  .viewer.kb-open:not(.fullscreen){aspect-ratio:auto !important;}
+  .viewer.kb-open:not(.fullscreen) .viewport-wrap{aspect-ratio:16/9;height:auto;max-height:58vh;}
+  .viewer:not(.fullscreen) .viewport-wrap{max-height:74vh;}
+  .viewer.fullscreen{position:fixed;inset:0;width:100vw;height:100dvh;z-index:9999;border-radius:0;border:none;aspect-ratio:auto !important;margin:0;background:#000;display:flex;flex-direction:column;}
+  .viewport-wrap{position:relative;flex:1;width:100%;height:100%;overflow:hidden;}
+  .viewer.fullscreen.cmd-layout{
+    --cmd-popup-width:54vw;
+  }
+  .viewer.fullscreen.cmd-layout .viewport-wrap{
+    width:calc(100% - var(--cmd-popup-width));
+    margin-left:var(--cmd-popup-width);
+  }
+  #stage{position:relative;width:100%;height:100%;transform-origin:0 0;touch-action:none;will-change:transform;cursor:crosshair;}
+  #photo,#screenCanvas{width:100%;height:100%;object-fit:contain;display:none;touch-action:none;}
+  #vcur{position:absolute;left:0;top:0;z-index:25;pointer-events:none;display:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.95));transform-origin:0 0;}
+
+  .top-bar{display:none;position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));z-index:10005;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:6px;flex-wrap:wrap;}
+  .viewer.show .top-bar{display:flex;}
+  .bottom-bar{display:none;position:absolute;bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left));right:max(54px,calc(env(safe-area-inset-right) + 48px));z-index:10005;justify-content:flex-start;align-items:flex-end;pointer-events:none;gap:6px;flex-wrap:wrap;}
+  .viewer.show .bottom-bar{display:flex;}
+  .scroll-rail{display:none;position:absolute;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));z-index:10005;flex-direction:column;gap:6px;pointer-events:auto;}
+  .viewer.show.screen-mode .scroll-rail{display:flex;}
+  .viewer.ui-hidden .top-bar .hideable, .viewer.ui-hidden .bottom-bar, .viewer.ui-hidden .scroll-rail, .viewer.ui-hidden #toolsMenu, .viewer.kb-open .bottom-bar, .viewer.kb-open .scroll-rail, .viewer.kb-open #toolsMenu{display:none !important;}
+
+  /* Inline continuing tools strip beside the Tools button */
+  #toolsMenu{
+    display:none;flex-wrap:wrap;align-items:center;gap:5px;
+    padding:3px 6px;border-radius:9px;
+    background:rgba(6,12,16,.94);border:1px solid rgba(52,211,153,.45);
+    box-shadow:0 6px 22px rgba(0,0,0,.7),0 0 14px rgba(52,211,153,.16);
+    backdrop-filter:blur(10px);pointer-events:auto;
+    max-width:100%;animation:toolsIn .16s ease-out;
+  }
+  #toolsMenu.show{display:inline-flex;}
+  .main-tools{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin-top: 12px;
+    padding: 10px;
+    background: var(--panel2);
+    border: 1px solid var(--line2);
+    border-radius: 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  .main-tools .tbtn {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+  .camera-preview-action{display:none !important;}
+  .camera-preview-action.show{display:inline-flex !important;}
+  .camera-preview{
+    display:none;flex-direction:column;width:280px;max-width:100%;
+    overflow:hidden;border:1px solid var(--line2);border-radius:10px;
+    background:var(--panel2);box-shadow:0 6px 22px rgba(0,0,0,.55);
+  }
+  .camera-preview[hidden]{display:none !important;}
+  .camera-preview.inline{display:flex;margin:12px auto 0;}
+  .camera-preview.pip{
+    display:flex;position:absolute;top:72px;right:14px;z-index:10020;
+    width:280px;max-width:calc(100vw - 28px);margin:0;touch-action:none;cursor:grab;
+  }
+  .camera-preview-grip{display:none;color:var(--muted);margin-right:5px;}
+  .camera-preview.pip .camera-preview-grip{display:inline;}
+  .camera-preview-header{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    min-height:36px;padding:0 8px;color:var(--acc);font-size:11px;font-weight:700;
+    letter-spacing:.8px;touch-action:none;user-select:none;
+  }
+  .camera-preview.pip .camera-preview-header{
+    position:absolute;top:0;left:0;right:0;z-index:1;
+    background:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,0));
+    cursor:grab;
+  }
+  .camera-preview.pip .camera-preview-header:active{cursor:grabbing;}
+  .camera-preview-media{position:relative;}
+  .camera-preview-image{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;}
+  .camera-preview-close{
+    width:28px;height:28px;border:1px solid var(--line2);border-radius:6px;
+    background:rgba(255,255,255,.06);color:var(--text);font-size:18px;cursor:pointer;
+  }
+  .camera-preview-actions{
+    position:absolute;left:0;right:0;bottom:0;z-index:2;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    padding:8px 7px;background:linear-gradient(transparent,rgba(0,0,0,.72));
+  }
+  .camera-preview-action-btn{
+    min-width:38px;height:32px;border:1px solid var(--line2);border-radius:7px;
+    background:rgba(255,255,255,.06);color:var(--text);font-size:17px;cursor:pointer;
+    touch-action:manipulation;
+  }
+  .camera-preview-action-btn.active{color:var(--acc);border-color:var(--line);background:rgba(52,211,153,.14);}
+  .camera-preview-action-btn.recording{color:var(--bad);border-color:rgba(248,113,113,.65);background:rgba(248,113,113,.14);}
+  .camera-preview-action-btn:disabled{opacity:.45;cursor:not-allowed;}
+  @keyframes toolsIn{from{opacity:0;transform:translateX(-8px) scale(.96);}to{opacity:1;transform:translateX(0) scale(1);}}
+  .tbtn{
+    height:30px;padding:0 9px;border-radius:7px;
+    border:1px solid rgba(52,211,153,.28);background:rgba(255,255,255,.06);
+    color:var(--text);font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;
+    display:inline-flex;align-items:center;justify-content:center;gap:4px;touch-action:manipulation;
+    transition:transform .1s, background .15s;
+  }
+  .viewer.fullscreen .tbtn{height:32px;padding:0 10px;font-size:11.5px;}
+  .tbtn:active{transform:scale(.94);}
+  .tbtn.accent{border-color:rgba(34,211,238,.48);color:var(--acc2);background:rgba(34,211,238,.08);}
+  .tbtn.warn{border-color:rgba(251,191,36,.52);color:var(--warn);background:rgba(251,191,36,.12);}
+  .tbtn.danger{border-color:rgba(248,113,113,.6);color:var(--bad);background:rgba(248,113,113,.16);}
+  .tbtn.primary{border-color:var(--acc);color:var(--acc);background:rgba(52,211,153,.14);}
+  @media (max-height: 480px) and (orientation: landscape){
+    .tbtn{height:28px;padding:0 8px;font-size:10.5px;}
+  }
+
+  .dock-group{display:flex;gap:5px;flex-wrap:wrap;align-items:center;pointer-events:auto;max-width:100%;}
+  .hud-pill{background:rgba(6,10,14,.82);border:1px solid var(--line);color:var(--acc);padding:6px 9px;border-radius:8px;font-size:10px;font-weight:700;letter-spacing:.6px;pointer-events:none;backdrop-filter:blur(6px);}
+  .cbtn{min-width:34px;height:34px;padding:0 8px;background:rgba(8,14,18,.84);border:1px solid rgba(52,211,153,.35);border-radius:8px;color:var(--text);font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;backdrop-filter:blur(6px);touch-action:manipulation;white-space:nowrap;}
+  .viewer.fullscreen .cbtn{min-width:36px;height:36px;padding:0 9px;font-size:11.5px;}
+  .cbtn:active{transform:scale(.94);}
+  .cbtn.active{background:rgba(52,211,153,.24);border-color:var(--acc);color:var(--acc);}
+  .cbtn.accent{border-color:rgba(34,211,238,.5);color:var(--acc2);}
+  .cbtn.warn{background:rgba(251,191,36,.22);border-color:var(--warn);color:var(--warn);}
+  .cbtn.danger{background:rgba(248,113,113,.16);border-color:rgba(248,113,113,.5);color:var(--bad);}
+  .cbtn.scroll-pad{min-width:40px;height:40px;font-size:15px;border-color:rgba(34,211,238,.45);color:var(--acc2);}
+  .screen-only{display:none;}
+  .viewer.screen-mode .screen-only{display:inline-flex;}
+  #toolsMenu { display: none !important; }
+  #toolsBtn, #fullscreenCameraPreviewBtn { display: none !important; }
+  .viewer.show.screen-mode.fullscreen #toolsBtn,
+  .viewer.show.screen-mode.fullscreen #fullscreenCameraPreviewBtn { display: inline-flex !important; }
+  .viewer.show.screen-mode.fullscreen #toolsMenu.show { display: inline-flex !important; }
+
+  #kbOverlay{
+    display:none;position:relative;z-index:10010;width:100%;
+    background:rgba(7,12,16,.97);border-top:1px solid var(--line);
+    padding:6px 6px calc(8px + env(safe-area-inset-bottom));
+    touch-action:manipulation;user-select:none;
+  }
+  .viewer.kb-open #kbOverlay{display:block;}
+  .viewer:not(.fullscreen) #kbOverlay{position:relative;}
+  .kb-util{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none;max-width:860px;margin:0 auto;}
+  .kb-util::-webkit-scrollbar{display:none;}
+  .kb-rows{display:flex;flex-direction:column;gap:4px;max-width:860px;margin:0 auto;}
+  .kb-row{display:flex;gap:4px;width:100%;}
+  .key{flex:1;min-width:0;height:36px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.07);color:var(--text);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;user-select:none;padding:0 2px;}
+  .key:active{background:rgba(52,211,153,.28);border-color:var(--acc);transform:scale(.96);}
+  .key.fn{flex:0 0 auto;padding:0 9px;font-size:10px;height:30px;color:var(--acc2);border-color:rgba(34,211,238,.3);}
+  .key.wide{flex:1.5;} .key.space{flex:4.2;} .key.mod{flex:1.35;color:var(--acc2);border-color:rgba(34,211,238,.3);}
+  .key.mod.armed{background:rgba(52,211,153,.28);border-color:var(--acc);color:var(--acc);box-shadow:0 0 8px rgba(52,211,153,.35) inset;}
+  .key.mod.locked{background:rgba(251,191,36,.26);border-color:var(--warn);color:var(--warn);box-shadow:0 0 8px rgba(251,191,36,.35) inset;}
+  .key.close{flex:0 0 auto;padding:0 10px;height:30px;color:var(--bad);border-color:rgba(248,113,113,.35);}
+  #sysKbInput{position:fixed;left:-9999px;top:-9999px;opacity:0;width:1px;height:1px;}
+
+  .hint{font-size:10px;color:var(--dim);margin-top:10px;line-height:1.65;letter-spacing:.2px;}
+  .hint b{color:var(--acc);font-weight:600;}
+  .ptt{width:100%;min-height:66px;margin-top:10px;border:1px solid rgba(251,191,36,.4);border-radius:10px;background:rgba(251,191,36,.07);color:var(--warn);font-size:14px;font-weight:700;letter-spacing:1px;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none;user-select:none;}
+  .ptt.talking{background:rgba(248,113,113,.12);border-color:var(--bad);color:var(--bad);}
+  .foot{text-align:center;font-size:10px;color:var(--dim);padding:4px 0 6px;letter-spacing:1px;}
+  .foot b{color:var(--acc);}
+  .save-btn{display:none;width:100%;min-height:48px;margin-top:12px;background:rgba(52,211,153,.12);border:1px solid var(--line);border-radius:8px;color:var(--acc);font-size:13px;font-weight:700;letter-spacing:1px;text-decoration:none;align-items:center;justify-content:center;cursor:pointer;}
+  .save-btn.show{display:flex;}
+  #flash{position:fixed;inset:0;background:var(--acc);opacity:0;pointer-events:none;z-index:99999;transition:opacity .1s;}
+  #flash.show{opacity:.25;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+
+  /* Hacker CMD & responsive modal */
+  #customModal{
+    display:none;position:fixed;inset:0;z-index:2147483647;
+    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
+    justify-content:center;align-items:center;
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  }
+  #customModal.show{display:flex;}
+  #devicesModal{
+    display:none;position:fixed;inset:0;z-index:2147483647;
+    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
+    justify-content:center;align-items:center;
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  }
+  #devicesModal.show{display:flex;}
+  .devices-box{
+    position:relative;overflow:hidden;width:100%;max-width:620px;max-height:92dvh;
+    display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
+    box-shadow:0 0 36px rgba(34,197,94,.28),0 0 0 1px rgba(52,211,153,.15) inset;
+  }
+  .devices-box::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(34,197,94,.025) 0 1px,transparent 1px 3px);
+  }
+  .devices-header{
+    position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;
+    padding:9px 12px;border-bottom:1px solid rgba(34,197,94,.3);
+    background:linear-gradient(90deg,rgba(34,197,94,.12),rgba(16,185,129,.04));
+  }
+  .devices-title{display:flex;align-items:center;gap:8px;color:#4ade80;font-size:11px;font-weight:700;letter-spacing:1.4px;}
+  .devices-body{position:relative;z-index:1;overflow-y:auto;padding:14px;color:#86efac;}
+  .devices-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+  .devices-field{display:flex;flex-direction:column;gap:5px;color:#86efac;font-size:11px;font-weight:700;}
+  .devices-field input{
+    width:100%;height:40px;padding:0 10px;background:rgba(0,0,0,.45);
+    border:1px solid rgba(34,197,94,.28);border-radius:6px;color:#ecfdf5;font-size:14px;outline:none;
+  }
+  .devices-field input:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16);}
+  .device-add-btn{
+    grid-column:1/-1;min-height:40px;border:1px solid #22c55e;border-radius:6px;
+    background:rgba(34,197,94,.16);color:#4ade80;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;
+  }
+  .device-add-btn:disabled{opacity:.55;cursor:wait;}
+  #deviceStatus{min-height:18px;margin:2px 0 8px;color:#74887e;font-size:11px;}
+  #deviceStatus.error{color:#f87171;}
+  #deviceList{display:flex;flex-direction:column;gap:7px;}
+  .device-card{
+    display:flex;flex-direction:column;gap:4px;width:100%;padding:10px 12px;text-align:left;
+    border:1px solid rgba(52,211,153,.28);border-radius:7px;background:rgba(52,211,153,.07);
+    color:#86efac;cursor:pointer;
+  }
+  .device-card:hover,.device-card:focus-visible{border-color:#34d399;background:rgba(52,211,153,.15);outline:none;}
+  .device-card-name{font-size:12px;font-weight:700;color:#4ade80;}
+  .device-card-ip{font-size:11px;color:#67e8f9;}
+  .devices-empty{padding:10px 2px;color:#74887e;font-size:11px;}
+  #aiCmdModal{
+    display:none;position:fixed;inset:0;z-index:2147483647;
+    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
+    justify-content:center;align-items:center;
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  }
+  #aiCmdModal.show{display:flex;}
+  .ai-cmd-box{
+    position:relative;overflow:hidden;width:100%;max-width:720px;height:min(82dvh,560px);max-height:92dvh;
+    display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
+    box-shadow:0 0 36px rgba(34,197,94,.28),0 0 0 1px rgba(52,211,153,.15) inset;
+    font-family:ui-monospace,'Cascadia Code','JetBrains Mono',Consolas,Menlo,monospace;
+  }
+  .ai-cmd-box::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(34,197,94,.03) 0 1px,transparent 1px 3px);
+  }
+  .ai-cmd-header{
+    position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:9px 12px;border-bottom:1px solid rgba(34,197,94,.3);
+    background:linear-gradient(90deg,rgba(34,197,94,.12),rgba(16,185,129,.04));
+  }
+  .ai-cmd-title{color:#4ade80;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .ai-cmd-clear{
+    background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35);border-radius:6px;
+    color:#4ade80;font-size:11px;font-weight:700;letter-spacing:.8px;cursor:pointer;padding:4px 9px;font-family:inherit;touch-action:manipulation;
+  }
+  .ai-cmd-clear:active{background:rgba(34,197,94,.28);}
+  .ai-cmd-log{
+    position:relative;z-index:2;flex:1;min-height:90px;overflow-y:auto;padding:10px 12px;
+    background:rgba(1,4,2,.85);border-bottom:1px solid rgba(34,197,94,.25);
+    color:#86efac;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;
+  }
+  .ai-cmd-log:empty::before{content:'AI CMD Ready. Describe a Windows task below...';color:#4b6355;font-style:italic;}
+  .ai-entry{margin-bottom:10px;padding:8px 10px;border-radius:6px;border:1px solid rgba(34,197,94,.25);background:rgba(0,0,0,.35);}
+  .ai-entry.ai-req{border-color:rgba(34,211,238,.28);background:rgba(34,211,238,.05);color:#67e8f9;font-weight:700;}
+  .ai-entry.ai-safe{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.07);color:#86efac;}
+  .ai-entry.ai-warn{border-color:rgba(251,191,36,.5);background:rgba(251,191,36,.08);color:#fde68a;}
+  .ai-entry.ai-refuse{border-color:rgba(251,191,36,.42);background:rgba(251,191,36,.06);color:#fde68a;}
+  .ai-entry.ai-err{border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.08);color:#fca5a5;}
+  .ai-entry.ai-thinking{border-color:rgba(74,222,128,.2);color:#4b6355;font-style:italic;}
+  .ai-badge{display:inline-block;font-size:10px;font-weight:700;letter-spacing:1px;margin-bottom:4px;}
+  .ai-safe .ai-badge{color:#4ade80;}
+  .ai-warn .ai-badge,.ai-refuse .ai-badge{color:#fbbf24;}
+  .ai-err .ai-badge{color:#f87171;}
+  .ai-cmd-text{color:#ecfdf5;font-weight:700;margin:2px 0 4px;}
+  .ai-cmd-out{color:#bbf7d0;margin-top:4px;border-top:1px dashed rgba(34,197,94,.25);padding-top:4px;}
+  .ai-cmd-reason{font-size:11px;margin-bottom:6px;}
+  .ai-approval-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+  .ai-btn-run-anyway{
+    padding:6px 11px;border-radius:6px;border:1px solid #fbbf24;background:rgba(251,191,36,.16);
+    color:#fbbf24;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;
+  }
+  .ai-btn-run-anyway:disabled,.ai-btn-cancel:disabled{opacity:.5;cursor:not-allowed;}
+  .ai-btn-cancel{
+    padding:6px 11px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.05);
+    color:var(--dim);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;touch-action:manipulation;
+  }
+  .ai-cmd-input-row{
+    position:relative;z-index:2;display:flex;align-items:center;gap:8px;padding:8px 12px;
+    background:rgba(34,197,94,.06);flex:none;
+  }
+  .ai-cmd-input-row input{
+    flex:1;min-width:0;height:40px;background:rgba(0,0,0,.45);border:1px solid rgba(34,197,94,.28);
+    border-radius:6px;padding:0 10px;color:#ecfdf5;font-size:14px;outline:none;font-family:inherit;
+  }
+  .ai-cmd-input-row input:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16);}
+  .ai-cmd-submit{
+    flex:none;min-height:40px;padding:8px 13px;border-radius:6px;border:1px solid #22c55e;
+    background:rgba(34,197,94,.18);color:#4ade80;font-size:11px;font-weight:700;letter-spacing:.8px;
+    cursor:pointer;font-family:inherit;touch-action:manipulation;white-space:nowrap;
+  }
+  .ai-cmd-submit:disabled{opacity:.55;cursor:wait;}
+  @media (max-width: 520px){.devices-form{grid-template-columns:1fr;}.device-add-btn{grid-column:auto;}}
+  #customModal.cmd-layout{
+    background:transparent;
+    backdrop-filter:none;
+    pointer-events:none;
+    align-items:flex-start;
+    justify-content:flex-start;
+    inset:0 auto auto 0;
+    width:54vw;
+    height:100dvh;
+  }
+  #customModal.cmd-layout .modal-box{pointer-events:auto;}
+  .modal-box{
+    position:relative;overflow:hidden;
+    background:#020604;border:1px solid #22c55e;border-radius:10px;
+    width:100%;max-width:700px;max-height:92dvh;
+    display:flex;flex-direction:column;
+    box-shadow:0 0 36px rgba(34,197,94,.28), 0 0 0 1px rgba(52,211,153,.15) inset;
+    font-family:ui-monospace,'Cascadia Code','JetBrains Mono',Consolas,Menlo,monospace;
+  }
+  .modal-box.is-term{height:min(82dvh,520px);}
+  .modal-box.fullscreen-cmd{
+    position:absolute;top:12px;left:12px;right:auto;width:min(54vw,480px);
+    height:min(54dvh,390px);max-height:calc(100dvh - 24px);
+    box-shadow:0 0 24px rgba(34,197,94,.24);
+  }
+  .modal-box.fullscreen-cmd .modal-header{cursor:move;touch-action:none;}
+  .modal-box.fullscreen-cmd .modal-output{font-size:11px;}
+  .modal-box.fullscreen-cmd #modalOutput:not(.has-history){flex:none;min-height:0;padding:0;overflow:visible;}
+  .modal-box.fullscreen-cmd .modal-output{border-bottom:0;}
+  .modal-box.fullscreen-cmd .modal-input-row{gap:5px;}
+  .modal-box.fullscreen-cmd .modal-prompt{display:inline-flex;font-size:11px;}
+  .modal-box.fullscreen-cmd .modal-input-row{
+    padding:0 12px 10px;background:rgba(1,4,2,.85);gap:0;
+  }
+  .modal-box.fullscreen-cmd .modal-input-row input{
+    height:24px;padding:0;border:0;border-radius:0;background:transparent;
+    color:#86efac;font-size:11px;caret-color:#34d399;box-shadow:none;
+  }
+  .modal-box.fullscreen-cmd .modal-input-row input:focus{border:0;box-shadow:none;}
+  .modal-box.fullscreen-cmd .modal-actions{display:none;}
+  .modal-box.fullscreen-cmd.command-pending .modal-input-row{display:none;}
+  .modal-keyboard-btn{
+    display:none;background:rgba(34,211,238,.12);border:1px solid rgba(34,211,238,.35);
+    border-radius:6px;color:#67e8f9;font-size:11px;font-weight:700;cursor:pointer;padding:4px 8px;
+  }
+  .modal-box.fullscreen-cmd .modal-keyboard-btn{display:inline-flex;}
+  .modal-box::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(34,197,94,.03) 0 1px,transparent 1px 3px);
+  }
+  .modal-header{
+    position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;
+    padding:9px 12px;border-bottom:1px solid rgba(34,197,94,.3);
+    background:linear-gradient(90deg,rgba(34,197,94,.12),rgba(16,185,129,.04));
+  }
+  .modal-title-wrap{display:flex;align-items:center;gap:8px;min-width:0;}
+  .term-dots{display:flex;gap:5px;flex:none;}
+  .term-dots i{width:9px;height:9px;border-radius:50%;display:block;}
+  .term-dots i:nth-child(1){background:#ef4444;} .term-dots i:nth-child(2){background:#f59e0b;} .term-dots i:nth-child(3){background:#22c55e;}
+  #modalTitle{color:#4ade80;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .modal-close{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.35);border-radius:6px;color:var(--bad);font-size:14px;cursor:pointer;padding:4px 9px;font-weight:700;}
+  .modal-chips{
+    position:relative;z-index:2;display:none;gap:5px;padding:7px 10px;overflow-x:auto;scrollbar-width:none;
+    border-bottom:1px solid rgba(34,197,94,.18);background:rgba(0,0,0,.55);flex:none;
+  }
+  .modal-chips::-webkit-scrollbar{display:none;}
+  .modal-box.show-chips .modal-chips{display:flex;}
+  .modal-box.no-focus input{pointer-events:none;background:rgba(0,0,0,.2);color:#4b6355;}
+  .modal-box.no-focus.allow-input input{pointer-events:auto;}
+  .mchip{
+    flex:none;padding:5px 9px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;
+    background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.32);color:#4ade80;touch-action:manipulation;
+  }
+  .mchip:active{background:rgba(34,197,94,.28);}
+  .modal-output{
+    position:relative;z-index:2;flex:1;min-height:70px;overflow-y:auto;padding:10px 12px;
+    color:#86efac;font-size:12px;line-height:1.55;white-space:pre-wrap;word-break:break-word;
+    background:rgba(1,4,2,.85);border-bottom:1px solid rgba(34,197,94,.25);
+  }
+  .modal-output.terminal-output{white-space:pre;overflow:auto;}
+  .modal-output:empty::before{content:'C:\\Demo> Ready. Tap a chip or type below...';color:#4b6355;font-style:italic;}
+  .cmd-line{color:#22d3ee;font-weight:700;margin-top:6px;}
+  .cmd-line:first-child{margin-top:0;}
+  .cmd-err{color:#f87171;}
+  .file-item{
+    display:inline-flex;align-items:center;gap:6px;margin:3px 0;padding:8px 10px;
+    border-radius:6px;border:1px solid rgba(34,211,238,.28);background:rgba(34,211,238,.07);
+    color:#67e8f9;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;
+    text-align:left;
+  }
+  .file-item:active{background:rgba(34,211,238,.22);}
+  .file-item.is-file{border-color:rgba(134,239,172,.22);background:rgba(34,197,94,.06);color:#bbf7d0;}
+  .modal-input-row{
+    position:relative;z-index:2;display:flex;align-items:center;padding:8px 12px;gap:8px;
+    background:rgba(34,197,94,.06);flex:none;
+  }
+  .modal-prompt{color:#4ade80;font-size:13px;font-weight:700;white-space:nowrap;}
+  .modal-box input{
+    flex:1;min-width:0;height:40px;background:rgba(0,0,0,.45);border:1px solid rgba(34,197,94,.28);border-radius:6px;
+    padding:0 10px;color:#ecfdf5;font-size:16px;outline:none;font-family:inherit;
+  }
+  .modal-box input:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16);}
+  .modal-box .modal-actions{
+    position:relative;z-index:2;display:flex;gap:8px;justify-content:flex-end;align-items:center;
+    padding:8px 12px;border-top:1px solid rgba(34,197,94,.22);background:#020604;flex:none;
+  }
+  .modal-box .modal-actions button{
+    min-height:38px;padding:8px 15px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;
+    border:1px solid var(--line2);letter-spacing:1px;font-family:inherit;touch-action:manipulation;
+  }
+  .modal-btn-cancel{background:rgba(255,255,255,.05);color:var(--dim);}
+  .modal-btn-ok{background:rgba(34,197,94,.18);color:#4ade80;border-color:#22c55e;}
+  @media (max-height: 480px) and (orientation: landscape){
+    .modal-box.is-term{height:92dvh;}
+    .modal-box.fullscreen-cmd{height:min(54dvh,390px);max-height:calc(100dvh - 24px);}
+    .modal-header{padding:6px 10px;}
+    .modal-output{font-size:11px;padding:8px 10px;}
+    .modal-input-row{padding:6px 10px;}
+    .modal-box input{height:34px;}
+    .modal-box .modal-actions{padding:6px 10px;}
+    .modal-box .modal-actions button{min-height:32px;padding:5px 12px;}
+  }
+  @media (max-width: 719px){
+    .modal-box.compact-term{width:calc(100% - 16px);height:min(76dvh,480px);}
+    .modal-box.fullscreen-cmd.compact-term{width:min(54vw,480px);height:min(54dvh,390px);max-height:calc(100dvh - 24px);}
+    .modal-box.compact-term .modal-header{padding:7px 10px;}
+    .modal-box.compact-term .modal-output{font-size:11px;padding:8px 10px;}
+    .modal-box.compact-term .file-item{padding:6px 8px;font-size:11px;}
+    .modal-box.compact-term .modal-input-row{padding:6px 10px;}
+    .modal-box.compact-term .modal-prompt{font-size:11px;}
+    .modal-box.compact-term input{height:36px;font-size:14px;}
+    .modal-box.compact-term .modal-actions{padding:6px 10px;}
+    .modal-box.compact-term .modal-actions button{min-height:34px;padding:6px 12px;font-size:11px;}
+  }
+
+  @media (min-width: 720px){ body{padding:18px 20px calc(20px + env(safe-area-inset-bottom));} .app{max-width:880px;gap:14px;} .grid{grid-template-columns:repeat(4,1fr);} .key{height:44px;font-size:13px;} .key.fn,.key.close{height:34px;font-size:11px;} .cbtn{min-width:38px;height:38px;padding:0 11px;font-size:12px;} }
+  @media (min-width: 1024px){ body{padding:20px 28px;} .app{max-width:1320px;gap:14px;} .layout-main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start;} .ptt{min-height:84px;} }
+  @media (max-height: 480px) and (orientation: landscape){ #kbOverlay{padding:4px 8px calc(4px + env(safe-area-inset-bottom));} .kb-util{padding-bottom:4px;} .kb-rows{gap:3px;} .kb-row{gap:3px;} .key{height:28px;font-size:11px;} .key.fn,.key.close{height:24px;font-size:10px;} }
+</style>
+</head>
+<body>
+<div id="flash"></div>
+<input type="text" id="sysKbInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+
+<div id="customModal">
+  <div class="modal-box" id="modalBox">
+    <div class="modal-header" id="modalHeader">
+      <div class="modal-title-wrap">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span id="modalTitle">TERMINAL</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="modal-keyboard-btn" id="modalKeyboardBtn" onclick="toggleFullscreenCmdKeyboard()">⌨ Custom</button>
+        <button class="modal-close" onclick="closeModal()">✕</button>
+      </div>
+    </div>
+    <div class="modal-chips" id="modalChips">
+      <button class="mchip" onclick="runQuickCmd('help')">help</button>
+      <button class="mchip" onclick="runQuickCmd('dir')">dir</button>
+      <button class="mchip" onclick="runQuickCmd('whoami')">whoami</button>
+      <button class="mchip" onclick="runQuickCmd('ipconfig')">ipconfig</button>
+      <button class="mchip" onclick="runQuickCmd('tree')">tree</button>
+      <button class="mchip" onclick="runQuickCmd('ver')">ver</button>
+      <button class="mchip" onclick="runQuickCmd('cls')">cls</button>
+    </div>
+    <div id="modalOutput" class="modal-output"></div>
+    <div class="modal-input-row" id="modalInputRow">
+      <span class="modal-prompt" id="modalPrompt">C:\Demo&gt;</span>
+      <input type="text" id="modalInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="modal-actions" id="modalActions">
+      <button class="modal-btn-cancel" onclick="closeModal()">CLOSE</button>
+      <button class="modal-btn-ok" id="modalSendBtn" onclick="submitModal()">RUN</button>
+    </div>
+  </div>
+</div>
+
+<div id="devicesModal" role="dialog" aria-modal="true" aria-labelledby="devicesTitle" onclick="if(event.target===this) closeDevices()">
+  <div class="devices-box">
+    <div class="devices-header">
+      <div class="devices-title">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span id="devicesTitle">NETWORK DEVICES</span>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close devices" onclick="closeDevices()">✕</button>
+    </div>
+    <div class="devices-body">
+      <form class="devices-form" onsubmit="submitDevice(event)">
+        <label class="devices-field">Device Name
+          <input id="deviceName" type="text" maxlength="64" placeholder="Camera 1" autocomplete="off" required>
+        </label>
+        <label class="devices-field">IP Address
+          <input id="deviceIp" type="text" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off" required>
+        </label>
+        <button class="device-add-btn" id="addDeviceBtn" type="submit">＋ ADD DEVICE</button>
+      </form>
+      <div id="deviceStatus" aria-live="polite"></div>
+      <button class="device-add-btn" type="button" onclick="downloadProxyDiagnostics()">⬇ DOWNLOAD PROXY LOG</button>
+      <div id="deviceList"></div>
+    </div>
+  </div>
+</div>
+
+<div id="aiCmdModal" role="dialog" aria-modal="true" aria-labelledby="aiCmdTitle" onclick="if(event.target===this) closeAiCmd()">
+  <div class="ai-cmd-box">
+    <div class="ai-cmd-header">
+      <div class="modal-title-wrap">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span class="ai-cmd-title" id="aiCmdTitle">AI CMD // ------</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex:none;">
+        <button class="ai-cmd-clear" id="aiCmdClearBtn" type="button" onclick="clearAiCmd()">CLEAR</button>
+        <button class="modal-close" type="button" aria-label="Close AI CMD" onclick="closeAiCmd()">✕</button>
+      </div>
+    </div>
+    <div class="ai-cmd-log" id="aiCmdLog"></div>
+    <form class="ai-cmd-input-row" onsubmit="event.preventDefault(); submitAiCmd();">
+      <input type="text" id="aiCmdInput" placeholder="Describe what you want to do..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <button class="ai-cmd-submit" id="aiCmdSubmitBtn" type="submit">GENERATE &amp; RUN</button>
+    </form>
+  </div>
+</div>
+
+<div class="app">
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <div><h1>PCSCREEN<b>://</b>PRO<span class="pro-tag">v10.0</span></h1></div>
+    </div>
+    <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText">LINKING</span></div>
+  </header>
+
+  <main class="layout-main">
+  <section class="card">
+    <div class="card-head">
+      <div class="card-title">LIVE FEED</div>
+      <div class="chips">
+        <span class="chip net" id="netChip">NET --</span>
+        <span class="chip" id="camState">IDLE</span>
+      </div>
+    </div>
+
+    <div class="toggle-wrap">
+      <div class="toggle-btn active" id="btnWebcam" onclick="setMode('webcam')">CAM</div>
+      <div class="toggle-btn" id="btnScreen" onclick="setMode('screen')">SCREEN</div>
+    </div>
+
+    <div class="preset-row" id="presetRow" style="display:none;">
+      <button class="preset-btn active" data-preset="auto" onclick="setPreset('auto')">AUTO</button>
+      <button class="preset-btn" data-preset="hd" onclick="setPreset('hd')">HD CRISP</button>
+      <button class="preset-btn" data-preset="balanced" onclick="setPreset('balanced')">BALANCED</button>
+      <button class="preset-btn" data-preset="fast" onclick="setPreset('fast')">FAST</button>
+    </div>
+
+    <div class="grid">
+      <button class="btn primary" id="startBtn" onclick="startView()">▶ CONNECT</button>
+      <button class="btn danger" onclick="stopView()">■ STOP</button>
+      <button class="btn accent" onclick="takeSnapshot()">SNAPSHOT</button>
+      <button class="btn record" id="recordBtn" onclick="toggleRecord()">⏺ RECORD</button>
+    </div>
+
+    <div class="viewer" id="viewer">
+      <div class="viewport-wrap" id="viewportWrap">
+        <div id="stage">
+          <img id="photo" alt="feed">
+          <canvas id="screenCanvas"></canvas>
+          <img id="vcur" alt="">
+        </div>
+
+        <div class="top-bar">
+          <div class="dock-group hideable">
+            <button class="cbtn screen-only active" id="inputModeBtn" onclick="toggleInputMode()">🖱 Mouse</button>
+          </div>
+          <div class="dock-group">
+            <button class="cbtn hideable" id="streamRecBtn" onclick="toggleRecord()">⏺</button>
+            <a class="cbtn active hideable" id="streamSaveBtn" style="display:none;text-decoration:none;">⬇ Save</a>
+            <button class="cbtn hideable" id="streamSoundBtn" onclick="toggleStreamSound()">🔇</button>
+            <button class="cbtn screen-only hideable" id="dockPresetBtn" onclick="cyclePreset()">AUTO</button>
+            <button class="cbtn screen-only accent hideable" id="zoomResetBtn" onclick="resetZoom()" style="display:none;">1:1</button>
+            <button class="cbtn screen-only" id="uiHideBtn" onclick="toggleUiHide()">👁</button>
+            <button class="cbtn" id="fsBtn" onclick="toggleFullscreen()">⛶</button>
+          </div>
+        </div>
+
+        <div class="bottom-bar">
+          <div class="dock-group">
+            <button class="cbtn screen-only" id="kbOpenBtn" onclick="toggleKeyboard()">⌨</button>
+            <button class="cbtn screen-only accent" id="dragLockBtn" onclick="toggleDragLock()">✊ Drag</button>
+            <button class="cbtn screen-only" onclick="wsSend({action:'right_click'})">R-Clk</button>
+            <button class="cbtn screen-only accent" id="toolsBtn" aria-expanded="false" onclick="toggleToolsMenu(event)">🛠 Tools ▸</button>
+            <button class="cbtn screen-only accent" id="fullscreenCameraPreviewBtn" title="Toggle camera preview" aria-label="Toggle camera preview" onclick="toggleCameraPreview()">📷</button>
+            <div id="toolsMenu">
+              <button class="tbtn warn" onclick="sendPopup()">💬 MSG</button>
+              <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
+              <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
+              <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
+              <button class="tbtn accent" onclick="openDevices()">🌐 DEVICES</button>
+              <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
+              <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
+              <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
+              <button class="tbtn danger" onclick="askPin('update')">⬆ UPDATE</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="scroll-rail">
+          <button class="cbtn screen-only scroll-pad" id="scrollUp">⬆</button>
+          <button class="cbtn screen-only scroll-pad" id="scrollDown">⬇</button>
+        </div>
+      </div>
+
+      <div id="kbOverlay">
+        <div class="kb-util">
+          <button class="key fn" onclick="sendKeySmart('esc')">Esc</button>
+          <button class="key fn" onclick="sendKeySmart('tab')">Tab</button>
+          <button class="key fn" id="fnToggleBtn" onclick="toggleFnRow()">Fn</button>
+          <button class="key fn" onclick="sendKeyboardUtility('cut')">Cut</button>
+          <button class="key fn" onclick="sendKeyboardUtility('copy')">Copy</button>
+          <button class="key fn" onclick="sendKeyboardUtility('paste')">Paste</button>
+          <button class="key fn" onclick="sendKeyboardUtility('undo')">Undo</button>
+          <button class="key fn" onclick="sendKeyboardUtility('alt-tab')">Alt+Tab</button>
+          <button class="key fn" onclick="sendKeySmart('delete')">Del</button>
+          <button class="key fn" onclick="openSysKeyboard()">📱 Sys</button>
+          <button class="key close" onclick="toggleKeyboard()">✕</button>
+        </div>
+        <div class="kb-rows" id="kbRows"></div>
+      </div>
+    </div>
+
+    <div id="cameraPreview" class="camera-preview inline" hidden>
+      <div id="cameraPreviewHeader" class="camera-preview-header" title="Drag to move the camera preview">
+        <span><span class="camera-preview-grip" aria-hidden="true">⠿</span>📷 PC CAMERA</span>
+        <button class="camera-preview-close" type="button" aria-label="Close camera preview" onclick="toggleCameraPreview()">×</button>
+      </div>
+      <div class="camera-preview-media">
+        <img id="cameraPreviewImage" class="camera-preview-image" alt="PC camera preview" draggable="false">
+        <div class="camera-preview-actions">
+          <button id="cameraPreviewSnapshotBtn" class="camera-preview-action-btn" type="button" title="Download camera screenshot" aria-label="Download camera screenshot" onclick="takeCameraPreviewSnapshot()">📸</button>
+          <button id="cameraPreviewRecordBtn" class="camera-preview-action-btn" type="button" title="Record camera feed" aria-label="Record camera feed" onclick="toggleCameraPreviewRecording()">⏺</button>
+          <button id="cameraPreviewMicBtn" class="camera-preview-action-btn active" type="button" title="PC microphone audio on" aria-label="PC microphone audio on" aria-pressed="true" onclick="toggleCameraPreviewMic()">🎙️</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hint" id="touchHint" style="display:none;">
+      <b>Phone / Tablet:</b> slide=move cursor · tap=click · 2-tap=dblclick · hold+slide=drag · 2-finger tap=right-click · 2-finger slide=scroll · pinch=zoom<br>
+      <b>PC / Laptop:</b> move mouse, click, right-click, scroll wheel, and type directly when hovering the screen or maximized.
+    </div>
+    <a class="save-btn" id="saveBtn">⬇ SAVE RECORDING</a>
+    <div id="mainToolsMenu" class="main-tools">
+      <button class="tbtn warn" onclick="sendPopup()">💬 MSG</button>
+      <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
+      <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
+      <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
+      <button class="tbtn accent" onclick="openDevices()">🌐 DEVICES</button>
+      <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
+      <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
+      <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
+      <button class="tbtn danger" onclick="askPin('update')">⬆ UPDATE</button>
+      <button class="tbtn accent camera-preview-action" title="Toggle camera preview" onclick="toggleCameraPreview()">📷 CAMERA</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><div class="card-title">AUDIO LINK</div></div>
+    <div class="toggle-wrap">
+      <div class="toggle-btn active" id="srcSystemBtn" onclick="setAudioSource('system')">🔊 SYSTEM SOUND</div>
+      <div class="toggle-btn" id="srcMicBtn" onclick="setAudioSource('mic')">🎤 PC MIC</div>
+    </div>
+    <button class="btn primary" style="width:100%;" id="liveMicBtn" onclick="toggleLiveMic()">
+      <span id="liveMicLabel">🔊 LISTEN TO SYSTEM SOUND</span>
+    </button>
+    <button class="ptt" id="pttBtn">🎤 HOLD TO TALK</button>
+  </section>
+  </main>
+  <footer class="foot">&gt; PCScreen Pro <b>v10.0</b> · WebCodecs H.264 GPU + JPEG fallback</footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// --- Custom Modal ---
+let modalCallback = null;
+let modalFocusTimer = null;
+let terminalModeActive = false;
+let processManagerActive = false;
+let processSearchQuery = '';
+let processListCache = [];
+let fullscreenCmdMode = false;
+let fullscreenCmdFocus = false;
+let systemKeyboardActive = false;
+let fullscreenCmdDrag = null;
+let terminalCwd = 'C:\\';
+let lastTerminalCommand = '';
+let lastTerminalPrompt = '';
+let inputLocked = false;
+let screenPoweredOff = false;
+function mountModal() {
+  const modal = $('customModal');
+  const host = document.fullscreenElement || document.body;
+  if (modal && modal.parentElement !== host) host.appendChild(modal);
+}
+function mountDevicesModal() {
+  const modal = $('devicesModal');
+  const host = document.fullscreenElement || document.body;
+  if (modal && modal.parentElement !== host) host.appendChild(modal);
+}
+function mountAiCmdModal() {
+  const modal = $('aiCmdModal');
+  const host = document.fullscreenElement || document.body;
+  if (modal && modal.parentElement !== host) host.appendChild(modal);
+}
+function prepareModalConsole(fullscreenCmd) {
+  const output = $('modalOutput');
+  const inputRow = $('modalInputRow');
+  let history = $('modalHistory');
+  if (fullscreenCmd) {
+    if (!history) {
+      const currentOutput = output.textContent;
+      output.textContent = '';
+      history = document.createElement('div');
+      history.id = 'modalHistory';
+      history.textContent = currentOutput;
+      output.appendChild(history);
+    }
+    output.appendChild(inputRow);
+  } else {
+    if (history) {
+      output.textContent = history.textContent;
+      history.remove();
+    }
+    output.classList.remove('has-history');
+    $('modalBox').insertBefore(inputRow, $('modalActions'));
+  }
+}
+function setTerminalHistory(text) {
+  const history = $('modalHistory');
+  if (!history) return;
+  history.textContent = text || '';
+  const output = $('modalOutput');
+  output.classList.toggle('has-history', history.textContent.length > 0);
+  output.scrollTop = output.scrollHeight;
+}
+function configureModalMode({ title, promptText, btnText, isTerm, placeholder, defaultValue, clearOut, noFocus, allowInput, showChips, compactTerm, terminalOutput, fullscreenCmd }) {
+  mountModal();
+  const wasFullscreenCmd = $('modalBox').classList.contains('fullscreen-cmd');
+  $('modalTitle').textContent = title || 'TERMINAL';
+  $('modalPrompt').textContent = promptText || '>_';
+  $('modalSendBtn').textContent = btnText || 'SEND';
+  $('modalBox').classList.toggle('is-term', !!isTerm);
+  $('modalBox').classList.toggle('no-focus', !!noFocus);
+  $('modalBox').classList.toggle('allow-input', !!allowInput);
+  $('modalBox').classList.toggle('show-chips', !!showChips);
+  $('modalBox').classList.toggle('compact-term', !!compactTerm);
+  $('modalOutput').classList.toggle('terminal-output', !!terminalOutput);
+  $('modalBox').classList.toggle('fullscreen-cmd', !!fullscreenCmd);
+  $('customModal').classList.toggle('cmd-layout', !!fullscreenCmd);
+  viewer.classList.toggle('cmd-layout', !!fullscreenCmd);
+  fullscreenCmdMode = !!fullscreenCmd;
+  prepareModalConsole(fullscreenCmdMode);
+  if (fullscreenCmd) {
+    if (!wasFullscreenCmd) {
+      $('modalBox').style.left = '';
+      $('modalBox').style.top = '';
+      $('modalBox').style.left = '12px';
+      $('modalBox').style.right = 'auto';
+      $('modalBox').style.bottom = '';
+    }
+  } else {
+    $('modalBox').style.left = '';
+    $('modalBox').style.top = '';
+    $('modalBox').style.right = '';
+    $('modalBox').style.bottom = '';
+  }
+  terminalModeActive = !!isTerm;
+  if (!isTerm) processManagerActive = false;
+  if (clearOut) {
+    if (fullscreenCmdMode) setTerminalHistory('');
+    else $('modalOutput').textContent = '';
+  }
+  $('modalInput').value = defaultValue !== undefined ? defaultValue : '';
+  $('modalInput').placeholder = placeholder || '';
+  $('modalInput').inputMode = fullscreenCmd ? 'none' : 'text';
+  $('customModal').classList.add('show');
+  if (modalFocusTimer) clearTimeout(modalFocusTimer);
+  modalFocusTimer = null;
+  if (noFocus) $('modalInput').blur();
+  else {
+    modalFocusTimer = setTimeout(() => {
+      modalFocusTimer = null;
+      if ($('customModal').classList.contains('show') && !$('modalBox').classList.contains('no-focus')) {
+        if (fullscreenCmdMode && fullscreenCmdFocus) focusCmdInput();
+        else $('modalInput').focus();
+      }
+    }, 80);
+  }
+}
+function showInput(title, defaultValue, callback, opts = {}) {
+  configureModalMode({
+    title,
+    promptText: opts.prompt || '>_',
+    btnText: opts.btn || 'SEND',
+    isTerm: !!opts.isTerm,
+    placeholder: opts.placeholder || '',
+    defaultValue,
+    clearOut: opts.clearOut !== false,
+    showChips: !!opts.showChips,
+    compactTerm: !!opts.compactTerm,
+    terminalOutput: !!opts.terminalOutput,
+    fullscreenCmd: !!opts.fullscreenCmd
+  });
+  modalCallback = callback;
+}
+function showOutput(title, outputText, callback, opts = {}) {
+  configureModalMode({
+    title,
+    promptText: opts.prompt || '>_',
+    btnText: opts.btn || 'OK',
+    isTerm: !!opts.isTerm,
+    placeholder: opts.placeholder || '',
+    defaultValue: opts.defaultValue !== undefined ? opts.defaultValue : '',
+    clearOut: opts.append !== true,
+    noFocus: !!opts.noFocus,
+    allowInput: !!opts.allowInput,
+    showChips: !!opts.showChips,
+    compactTerm: !!opts.compactTerm,
+    terminalOutput: !!opts.terminalOutput,
+    fullscreenCmd: !!opts.fullscreenCmd
+  });
+  if (fullscreenCmdMode) {
+    if (opts.append) {
+      const line = document.createElement('div');
+      line.textContent = outputText || '';
+      $('modalHistory').appendChild(line);
+      $('modalOutput').classList.toggle('has-history', !!$('modalHistory').textContent);
+      $('modalOutput').scrollTop = $('modalOutput').scrollHeight;
+    } else {
+      setTerminalHistory(outputText || '');
+    }
+  } else if (opts.append) {
+    const line = document.createElement('div');
+    line.textContent = outputText || '';
+    $('modalOutput').appendChild(line);
+    $('modalOutput').scrollTop = $('modalOutput').scrollHeight;
+  } else {
+    $('modalOutput').textContent = outputText || '';
+  }
+  modalCallback = callback || null;
+}
+function closeModal() {
+  if (modalFocusTimer) clearTimeout(modalFocusTimer);
+  modalFocusTimer = null;
+  prepareModalConsole(false);
+  $('customModal').classList.remove('show');
+  $('customModal').classList.remove('cmd-layout');
+  viewer.classList.remove('cmd-layout');
+  $('modalBox').classList.remove('is-term');
+  $('modalBox').classList.remove('fullscreen-cmd');
+  $('modalOutput').classList.remove('terminal-output');
+  fullscreenCmdMode = false;
+  fullscreenCmdFocus = false;
+  fullscreenCmdDrag = null;
+  $('modalBox').classList.remove('command-pending');
+  terminalModeActive = false;
+  processManagerActive = false;
+  processSearchQuery = '';
+  processListCache = [];
+  modalCallback = null;
+  $('modalInput').placeholder = '';
+  $('modalInput').inputMode = 'text';
+  systemKeyboardActive = false;
+  sysKb.blur();
+}
+
+function focusCmdInput() {
+  if (!fullscreenCmdMode || !fullscreenCmdFocus || systemKeyboardActive) return;
+  requestAnimationFrame(() => {
+    $('modalInput').focus();
+    $('modalInput').setSelectionRange(
+      $('modalInput').value.length,
+      $('modalInput').value.length
+    );
+    $('modalOutput').scrollTop = $('modalOutput').scrollHeight;
+  });
+}
+
+function setFullscreenCmdFocus(focused, focusInput = true) {
+  if (!fullscreenCmdMode) return;
+  if (focused && !fullscreenCmdFocus) releaseAllMods();
+  if (!focused && fullscreenCmdFocus) {
+    for (const mod of Object.keys(modState)) modState[mod] = 0;
+    syncModVisuals();
+  }
+  fullscreenCmdFocus = focused;
+  if (systemKeyboardActive) return;
+  if (focused) {
+    if (focusInput && !$('modalBox').classList.contains('command-pending')) focusCmdInput();
+  } else {
+    $('modalInput').blur();
+  }
+}
+
+function activateFullscreenCmdKeyboard() {
+  if (!fullscreenCmdMode) return;
+  systemKeyboardActive = false;
+  sysKb.blur();
+  setFullscreenCmdFocus(true);
+  if (!kbOpen) toggleKeyboard();
+  else renderKeyboard();
+  $('modalKeyboardBtn').textContent = '📱 Normal';
+  focusCmdInput();
+}
+
+function toggleFullscreenCmdKeyboard() {
+  if (!fullscreenCmdMode) return;
+  setFullscreenCmdFocus(true);
+  if (kbOpen) {
+    kbOpen = false;
+    viewer.classList.remove('kb-open');
+    $('modalKeyboardBtn').textContent = '⌨ Custom';
+    openSysKeyboard();
+  } else {
+    activateFullscreenCmdKeyboard();
+  }
+}
+
+function beginFullscreenCmdDrag(event) {
+  if (!fullscreenCmdMode || event.target.closest('button')) return;
+  const box = $('modalBox');
+  const rect = box.getBoundingClientRect();
+  fullscreenCmdDrag = {
+    pointerId: event.pointerId,
+    offsetX: event.clientX - rect.left,
+    offsetY: event.clientY - rect.top,
+  };
+  event.currentTarget.setPointerCapture(event.pointerId);
+  event.preventDefault();
+}
+
+function moveFullscreenCmd(event) {
+  if (!fullscreenCmdDrag || fullscreenCmdDrag.pointerId !== event.pointerId) return;
+  const box = $('modalBox');
+  const maxLeft = Math.max(0, window.innerWidth - box.offsetWidth);
+  const maxTop = Math.max(0, window.innerHeight - box.offsetHeight);
+  box.style.left = `${Math.max(0, Math.min(maxLeft, event.clientX - fullscreenCmdDrag.offsetX))}px`;
+  box.style.top = `${Math.max(0, Math.min(maxTop, event.clientY - fullscreenCmdDrag.offsetY))}px`;
+  box.style.right = 'auto';
+  box.style.bottom = 'auto';
+}
+
+function endFullscreenCmdDrag(event) {
+  if (!fullscreenCmdDrag || fullscreenCmdDrag.pointerId !== event.pointerId) return;
+  fullscreenCmdDrag = null;
+}
+
+$('modalHeader').addEventListener('pointerdown', beginFullscreenCmdDrag);
+$('modalHeader').addEventListener('pointermove', moveFullscreenCmd);
+$('modalHeader').addEventListener('pointerup', endFullscreenCmdDrag);
+$('modalHeader').addEventListener('pointercancel', endFullscreenCmdDrag);
+$('modalBox').addEventListener('pointerdown', event => {
+  if (!fullscreenCmdMode || event.target.closest('button')) return;
+  setFullscreenCmdFocus(true, !event.target.closest('#modalHistory'));
+});
+
+function submitModal() {
+  const val = $('modalInput').value;
+  const cb = modalCallback;
+  $('modalInput').value = '';
+  if (cb) cb(val);
+  else { closeModal(); }
+}
+$('modalInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); submitModal(); }
+});
+$('modalInput').addEventListener('input', () => {
+  if (!processManagerActive) return;
+  processSearchQuery = $('modalInput').value.trim();
+  renderProcessList(processListCache, processSearchQuery);
+});
+document.addEventListener('fullscreenchange', () => {
+  if ($('customModal').classList.contains('show')) mountModal();
+  if ($('devicesModal').classList.contains('show')) mountDevicesModal();
+  if ($('aiCmdModal').classList.contains('show')) mountAiCmdModal();
+});
+
+function api(path, opts) { return fetch(path, opts || {}); }
+function wsURL(path) {
+  const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+  return proto + window.location.host + path;
+}
+
+const DEFAULT_CURSOR_URI = "data:image/svg+xml;utf8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">' +
+  '<path d="M2 2 L2 19 L7 14 L11 22 L14 20.5 L10 12.5 L17 12.5 Z" fill="#ffffff" stroke="#000000" stroke-width="1.8" stroke-linejoin="round"/>' +
+  '</svg>'
+);
+
+const viewer = $('viewer');
+const viewportWrap = $('viewportWrap');
+const stage = $('stage');
+const photo = $('photo');
+const screenCanvas = $('screenCanvas');
+const sctx = screenCanvas.getContext('2d');
+const vcur = $('vcur');
+
+let wsVideo = null, wsControl = null, wsAudio = null;
+const controlQueue = [];
+const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on']);
+try { localStorage.removeItem(['pcscreen', 'jar' + 'vis', 'memory', 'v1'].join('_')); } catch (e) {}
+let wsCameraPreview = null, cameraPreviewOpen = false, cameraPreviewStarting = false;
+let cameraPreviewFrameUrl = null;
+let cameraPreviewRecording = false, cameraPreviewRecordingStarting = false;
+let cameraPreviewRecordingMicActive = false, cameraPreviewMicEnabled = true, cameraPreviewMicTrack = null;
+let cameraPreviewRecorder = null, cameraPreviewRecordCanvas = null, cameraPreviewRecordStream = null;
+let cameraPreviewRecordedChunks = [], cameraPreviewAudioState = null;
+let cameraPreviewRecordingSession = 0, cameraPreviewStopPromise = null, cameraPreviewStopResolve = null;
+let currentMode = 'webcam', isStreaming = false;
+let pcW = 0, pcH = 0, session = 0, reconnectTries = 0;
+let currentPreset = 'auto';
+let liveActive = false, liveCtx = null, liveGain = null, playhead = 0, recPlayhead = 0;
+let audioSource = 'system', streamMuted = false, audioSession = 0;
+let recordAudioCtx = null, recordAudioDest = null, recordMediaStream = null;
+let mediaRecorder = null, recordedChunks = [], isRecording = false, recStartTime = 0;
+let drawInterval = null;
+
+let lastFrameTime = 0, emaInterval = 0, cfgQ = 60, cfgFps = 0.033, lastUp = 0;
+let fpsCount = 0, fpsLastTick = Date.now(), lastScreenFps = 0, streamResLabel = '';
+let pendingDrawQueue = Promise.resolve();
+let videoDecoder = null, activeCodec = 'jpeg', h264GotKey = false, h264Tried = false;
+
+let cursorImgW = 24, cursorHotX = 2, cursorHotY = 2;
+let lastCx = 0, lastCy = 0, cursorPosKnown = false;
+vcur.src = DEFAULT_CURSOR_URI;
+
+let zoom = 1, panX = 0, panY = 0;
+let inputMode = 'mouse', dragLock = false, uiHidden = false, kbOpen = false, fnMode = false;
+
+const modState = { ctrl: 0, shift: 0, alt: 0, win: 0 };
+
+async function refreshStatus(){
+  try { await api('/api/status'); $('statusPill').className = 'status-pill online'; $('statusText').textContent = 'ONLINE'; }
+  catch(e) { $('statusPill').className = 'status-pill'; $('statusText').textContent = 'OFFLINE'; }
+}
+setInterval(refreshStatus, 3000); refreshStatus();
+
+function toggleToolsMenu(e) {
+  if (e) e.stopPropagation();
+  const open = $('toolsMenu').classList.toggle('show');
+  $('toolsBtn').classList.toggle('active', open);
+  $('toolsBtn').textContent = open ? '🛠 Tools ▾' : '🛠 Tools ▸';
+  $('toolsBtn').setAttribute('aria-expanded', String(open));
+}
+function closeToolsMenu() {
+  $('toolsMenu').classList.remove('show');
+  $('toolsBtn').classList.remove('active');
+  $('toolsBtn').textContent = '🛠 Tools ▸';
+  $('toolsBtn').setAttribute('aria-expanded', 'false');
+}
+function syncToolsToggles() {
+  const lockText = inputLocked ? '🔒 Locked' : '🔓 Unlocked';
+  const lockClass = inputLocked ? 'tbtn danger' : 'tbtn primary';
+  document.querySelectorAll('.lockToggleBtn').forEach(btn => {
+    btn.textContent = lockText;
+    btn.className = lockClass + ' lockToggleBtn';
+  });
+
+  const screenText = screenPoweredOff ? '🖥 Off' : '💡 On';
+  const screenClass = screenPoweredOff ? 'tbtn warn' : 'tbtn primary';
+  document.querySelectorAll('.screenToggleBtn').forEach(btn => {
+    btn.textContent = screenText;
+    btn.className = screenClass + ' screenToggleBtn';
+  });
+}
+function toggleInputLock() {
+  inputLocked = !inputLocked;
+  wsSend({action: inputLocked ? 'disable_input' : 'enable_input'});
+  syncToolsToggles();
+}
+function toggleScreenPower() {
+  screenPoweredOff = !screenPoweredOff;
+  wsSend({action: screenPoweredOff ? 'screen_off' : 'screen_on'});
+  syncToolsToggles();
+}
+function updateCameraPreviewButtons() {
+  document.querySelectorAll('.camera-preview-action').forEach(button => {
+    button.classList.toggle('show', currentMode === 'screen');
+    button.classList.toggle('active', cameraPreviewOpen);
+    button.textContent = cameraPreviewOpen ? '📷 CLOSE CAMERA' : '📷 CAMERA';
+  });
+  $('fullscreenCameraPreviewBtn').classList.toggle('active', cameraPreviewOpen);
+  updateCameraPreviewCaptureButtons();
+}
+function updateCameraPreviewCaptureButtons() {
+  const image = $('cameraPreviewImage');
+  const frameReady = cameraPreviewOpen && image.complete && image.naturalWidth > 0;
+  $('cameraPreviewSnapshotBtn').disabled = !frameReady;
+  const recordButton = $('cameraPreviewRecordBtn');
+  recordButton.classList.toggle('recording', cameraPreviewRecording);
+  recordButton.textContent = cameraPreviewRecording ? '⏹' : '⏺';
+  recordButton.title = cameraPreviewRecording ? 'Stop camera recording and download' : 'Record camera feed';
+  recordButton.setAttribute('aria-label', recordButton.title);
+  recordButton.setAttribute('aria-pressed', String(cameraPreviewRecording));
+  recordButton.disabled = cameraPreviewRecordingStarting || !frameReady;
+
+  const micButton = $('cameraPreviewMicBtn');
+  micButton.classList.toggle('active', cameraPreviewMicEnabled);
+  micButton.title = cameraPreviewMicEnabled ? 'PC microphone audio on' : 'PC microphone audio off';
+  micButton.setAttribute('aria-label', micButton.title);
+  micButton.setAttribute('aria-pressed', String(cameraPreviewMicEnabled));
+  micButton.disabled = cameraPreviewRecordingStarting || !cameraPreviewOpen;
+}
+function toggleCameraPreviewMic() {
+  cameraPreviewMicEnabled = !cameraPreviewMicEnabled;
+  if (cameraPreviewMicTrack) cameraPreviewMicTrack.enabled = cameraPreviewMicEnabled;
+  updateCameraPreviewCaptureButtons();
+}
+function updateCameraPreviewRecordingFrame() {
+  const image = $('cameraPreviewImage');
+  const canvas = cameraPreviewRecordCanvas;
+  if (!canvas || !image.naturalWidth || !image.naturalHeight) return;
+  if (canvas.width !== image.naturalWidth || canvas.height !== image.naturalHeight) {
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+  }
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const videoTrack = cameraPreviewRecordStream && cameraPreviewRecordStream.getVideoTracks()[0];
+  if (videoTrack && videoTrack.requestFrame) videoTrack.requestFrame();
+}
+function takeCameraPreviewSnapshot() {
+  const image = $('cameraPreviewImage');
+  if (!cameraPreviewOpen || !image.complete || !image.naturalWidth) {
+    showOutput("CAMERA NOT READY", "Wait for the camera feed before taking a screenshot.", null, {
+      prompt: 'CAM>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext('2d');
+  if (!context) {
+    showOutput("SCREENSHOT ERROR", "Could not prepare the camera image.", null, {
+      prompt: 'ERR>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+    return;
+  }
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  canvas.toBlob(blob => {
+    if (!blob) {
+      showOutput("SCREENSHOT ERROR", "Could not encode the camera image.", null, {
+        prompt: 'ERR>',
+        btn: 'CLOSE',
+        isTerm: true,
+        noFocus: true
+      });
+      return;
+    }
+    downloadBlob(blob, 'PCCamera_Snapshot_' + Date.now() + '.jpg');
+    flashFx();
+  }, 'image/jpeg', 0.94);
+}
+async function restoreCameraPreviewAudio() {
+  const previous = cameraPreviewAudioState;
+  cameraPreviewAudioState = null;
+  cameraPreviewRecordingMicActive = false;
+  cameraPreviewMicTrack = null;
+  if (!previous) return;
+
+  if (liveActive) await stopLiveMic();
+  audioSource = previous.source;
+  if (previous.active) {
+    try {
+      const restored = await startLiveMic(previous.source, previous.muted);
+      if (!restored) console.error('Could not restore the previous PC audio stream');
+    } catch (error) {
+      console.error('Could not restore the previous PC audio stream:', error);
+      showOutput("AUDIO RESTORE ERROR", error.message, null, {
+        prompt: 'ERR>',
+        btn: 'CLOSE',
+        isTerm: true,
+        noFocus: true
+      });
+    }
+  } else {
+    updateAudioUI();
+  }
+}
+function stopCameraPreviewRecording() {
+  if (cameraPreviewStopPromise) return cameraPreviewStopPromise;
+  if (!cameraPreviewRecorder || cameraPreviewRecorder.state === 'inactive') return Promise.resolve();
+  const recorder = cameraPreviewRecorder;
+  cameraPreviewStopPromise = new Promise(resolve => {
+    cameraPreviewStopResolve = resolve;
+    recorder.stop();
+  }).catch(error => {
+    cameraPreviewStopPromise = null;
+    cameraPreviewStopResolve = null;
+    throw error;
+  });
+  return cameraPreviewStopPromise;
+}
+async function toggleCameraPreviewRecording() {
+  if (cameraPreviewStopPromise) {
+    await cameraPreviewStopPromise;
+    return;
+  }
+  if (cameraPreviewRecorder && cameraPreviewRecorder.state !== 'inactive') {
+    try {
+      await stopCameraPreviewRecording();
+    } catch (error) {
+      console.error('Camera recording stop failed:', error);
+      showOutput("RECORDING ERROR", error.message, null, {
+        prompt: 'ERR>',
+        btn: 'CLOSE',
+        isTerm: true,
+        noFocus: true
+      });
+    }
+    return;
+  }
+  if (cameraPreviewRecordingStarting || !cameraPreviewOpen) return;
+  if (isRecording) {
+    showOutput("RECORDING BUSY", "Stop the screen recording before recording the camera feed.", null, {
+      prompt: 'CAM>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+    return;
+  }
+
+  cameraPreviewRecordingStarting = true;
+  const recordingSession = ++cameraPreviewRecordingSession;
+  updateCameraPreviewCaptureButtons();
+  try {
+    const image = $('cameraPreviewImage');
+    if (!image.complete || !image.naturalWidth) throw new Error('Wait for the camera feed to appear first.');
+
+    if (cameraPreviewMicEnabled) {
+      cameraPreviewAudioState = {active: liveActive, source: audioSource, muted: streamMuted};
+      const micStarted = await startLiveMic('mic', true);
+      if (recordingSession !== cameraPreviewRecordingSession || !cameraPreviewOpen) {
+        await restoreCameraPreviewAudio();
+        return;
+      }
+      if (!micStarted || !recordMediaStream) throw new Error('The PC microphone is unavailable.');
+      cameraPreviewMicTrack = recordMediaStream.getAudioTracks()[0] || null;
+      if (!cameraPreviewMicTrack) throw new Error('The PC microphone audio track is unavailable.');
+      cameraPreviewMicTrack.enabled = cameraPreviewMicEnabled;
+      cameraPreviewRecordingMicActive = cameraPreviewMicEnabled;
+    }
+    if (recordingSession !== cameraPreviewRecordingSession || !cameraPreviewOpen) {
+      await restoreCameraPreviewAudio();
+      return;
+    }
+
+    cameraPreviewRecordCanvas = document.createElement('canvas');
+    cameraPreviewRecordCanvas.width = image.naturalWidth;
+    cameraPreviewRecordCanvas.height = image.naturalHeight;
+    const context = cameraPreviewRecordCanvas.getContext('2d');
+    if (!context || !cameraPreviewRecordCanvas.captureStream) throw new Error('Camera recording is not supported by this browser.');
+    context.drawImage(image, 0, 0, cameraPreviewRecordCanvas.width, cameraPreviewRecordCanvas.height);
+    cameraPreviewRecordStream = cameraPreviewRecordCanvas.captureStream(15);
+    const tracks = cameraPreviewRecordStream.getVideoTracks();
+    if (cameraPreviewMicTrack) tracks.push(cameraPreviewMicTrack);
+    const recordingStream = new MediaStream(tracks);
+    const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+    const mime = candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+    const options = {videoBitsPerSecond: 3000000};
+    if (mime) options.mimeType = mime;
+    try {
+      cameraPreviewRecorder = new MediaRecorder(recordingStream, options);
+    } catch (optionError) {
+      cameraPreviewRecorder = new MediaRecorder(recordingStream, mime ? {mimeType: mime} : undefined);
+    }
+
+    const recorder = cameraPreviewRecorder;
+    const startedAt = Date.now();
+    cameraPreviewRecordedChunks = [];
+    recorder.ondataavailable = event => {
+      if (event.data.size) cameraPreviewRecordedChunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      const blob = new Blob(cameraPreviewRecordedChunks, {type: recorder.mimeType || 'video/webm'});
+      const duration = Date.now() - startedAt;
+      const extension = blob.type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+      const saveRecording = fixedBlob => {
+        if (fixedBlob.size) downloadBlob(fixedBlob, 'PCCamera_Record_' + Date.now() + '.' + extension);
+        else showOutput("RECORDING ERROR", "The camera recording was empty.", null, {
+          prompt: 'ERR>',
+          btn: 'CLOSE',
+          isTerm: true,
+          noFocus: true
+        });
+      };
+      cameraPreviewRecording = false;
+      try {
+        if (blob.type.indexOf('webm') >= 0 && typeof ysFixWebmDuration === 'function') {
+          try {
+            ysFixWebmDuration(blob, duration, saveRecording);
+          } catch (error) {
+            console.error('Could not fix camera recording duration:', error);
+            saveRecording(blob);
+          }
+        } else {
+          saveRecording(blob);
+        }
+      } catch (error) {
+        console.error('Camera recording finalization failed:', error);
+        showOutput("RECORDING ERROR", error.message, null, {
+          prompt: 'ERR>',
+          btn: 'CLOSE',
+          isTerm: true,
+          noFocus: true
+        });
+      } finally {
+        if (cameraPreviewRecordStream) cameraPreviewRecordStream.getTracks().forEach(track => track.stop());
+        cameraPreviewRecordStream = null;
+        cameraPreviewRecordCanvas = null;
+        try {
+          await restoreCameraPreviewAudio();
+        } catch (error) {
+          console.error('Could not restore the previous PC audio stream:', error);
+          showOutput("AUDIO RESTORE ERROR", error.message, null, {
+            prompt: 'ERR>',
+            btn: 'CLOSE',
+            isTerm: true,
+            noFocus: true
+          });
+        } finally {
+          cameraPreviewRecorder = null;
+          cameraPreviewRecordedChunks = [];
+          cameraPreviewRecordingStarting = false;
+          updateCameraPreviewCaptureButtons();
+          const resolve = cameraPreviewStopResolve;
+          cameraPreviewStopResolve = null;
+          cameraPreviewStopPromise = null;
+          if (resolve) resolve();
+        }
+      }
+    };
+    cameraPreviewRecording = true;
+    recorder.start(250);
+    updateCameraPreviewCaptureButtons();
+  } catch (error) {
+    console.error('Camera recording start failed:', error);
+    cameraPreviewRecording = false;
+    cameraPreviewRecordingMicActive = false;
+    if (cameraPreviewRecordStream) cameraPreviewRecordStream.getTracks().forEach(track => track.stop());
+    cameraPreviewRecordStream = null;
+    cameraPreviewRecordCanvas = null;
+    cameraPreviewRecorder = null;
+    await restoreCameraPreviewAudio();
+    showOutput("RECORDING ERROR", error.message, null, {
+      prompt: 'ERR>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+  } finally {
+    cameraPreviewRecordingStarting = false;
+    updateCameraPreviewCaptureButtons();
+  }
+}
+function positionCameraPreview() {
+  if (!cameraPreviewOpen) return;
+  const preview = $('cameraPreview');
+  preview.hidden = false;
+  if (currentMode === 'screen' && viewer.classList.contains('fullscreen')) {
+    if (!preview.classList.contains('pip')) {
+      preview.style.left = '';
+      preview.style.top = '';
+      preview.style.right = '';
+      preview.style.bottom = '';
+    }
+    viewer.appendChild(preview);
+    preview.classList.remove('inline');
+    preview.classList.add('pip');
+  } else {
+    viewer.insertAdjacentElement('afterend', preview);
+    preview.classList.remove('pip');
+    preview.classList.add('inline');
+    preview.style.left = '';
+    preview.style.top = '';
+    preview.style.right = '';
+    preview.style.bottom = '';
+  }
+}
+async function stopCameraPreview() {
+  if (cameraPreviewRecordingStarting) {
+    cameraPreviewRecordingSession++;
+    while (cameraPreviewRecordingStarting) await sleep(20);
+  }
+  try {
+    if (cameraPreviewStopPromise) await cameraPreviewStopPromise;
+    else if (cameraPreviewRecorder && cameraPreviewRecorder.state !== 'inactive') {
+      await stopCameraPreviewRecording();
+    }
+  } catch (error) {
+    console.error('Camera recording stop failed:', error);
+    if (cameraPreviewRecordStream) cameraPreviewRecordStream.getTracks().forEach(track => track.stop());
+    cameraPreviewRecordStream = null;
+    cameraPreviewRecordCanvas = null;
+    cameraPreviewRecording = false;
+    await restoreCameraPreviewAudio();
+    showOutput("RECORDING ERROR", error.message, null, {
+      prompt: 'ERR>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+  }
+  const socket = wsCameraPreview;
+  wsCameraPreview = null;
+  cameraPreviewOpen = false;
+  const preview = $('cameraPreview');
+  preview.hidden = true;
+  preview.classList.remove('pip');
+  preview.classList.add('inline');
+  viewer.insertAdjacentElement('afterend', preview);
+  preview.style.left = '';
+  preview.style.top = '';
+  preview.style.right = '';
+  preview.style.bottom = '';
+  const image = $('cameraPreviewImage');
+  if (cameraPreviewFrameUrl) URL.revokeObjectURL(cameraPreviewFrameUrl);
+  cameraPreviewFrameUrl = null;
+  image.removeAttribute('src');
+  if (socket) socket.close();
+  updateCameraPreviewButtons();
+  try {
+    const response = await api('/camera/stop');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+  } catch (e) {
+    console.error('Camera preview stop failed:', e);
+    showInput("Camera preview error", "Could not stop the PC camera: " + e.message, () => {});
+  }
+}
+async function toggleCameraPreview() {
+  if (cameraPreviewOpen) {
+    await stopCameraPreview();
+    return;
+  }
+  if (cameraPreviewStarting || currentMode !== 'screen') return;
+  cameraPreviewStarting = true;
+  try {
+    const response = await api('/camera/start');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const result = await response.json();
+    if (String(result.result || '').startsWith('ERROR')) throw new Error(result.result);
+    if (currentMode !== 'screen') {
+      await api('/camera/stop');
+      return;
+    }
+
+    cameraPreviewOpen = true;
+    $('cameraPreview').hidden = false;
+    positionCameraPreview();
+    updateCameraPreviewButtons();
+
+    const socket = new WebSocket(wsURL('/ws/video'));
+    wsCameraPreview = socket;
+    socket.binaryType = 'blob';
+    socket.onopen = () => {
+      if (wsCameraPreview === socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({q: 45, fps: 0.066}));
+      }
+    };
+    socket.onmessage = event => {
+      if (wsCameraPreview !== socket || !(event.data instanceof Blob)) return;
+      const image = $('cameraPreviewImage');
+      if (cameraPreviewFrameUrl) URL.revokeObjectURL(cameraPreviewFrameUrl);
+      const frameUrl = URL.createObjectURL(event.data);
+      cameraPreviewFrameUrl = frameUrl;
+      const releaseFrameUrl = () => {
+        URL.revokeObjectURL(frameUrl);
+        if (cameraPreviewFrameUrl === frameUrl) cameraPreviewFrameUrl = null;
+      };
+      image.onload = () => {
+        releaseFrameUrl();
+        if (image.src === frameUrl) {
+          updateCameraPreviewRecordingFrame();
+          updateCameraPreviewCaptureButtons();
+        }
+      };
+      image.onerror = releaseFrameUrl;
+      image.src = frameUrl;
+    };
+    socket.onclose = () => {
+      if (wsCameraPreview !== socket) return;
+      wsCameraPreview = null;
+      if (cameraPreviewOpen) {
+        stopCameraPreview();
+        showInput("Camera preview", "The camera feed disconnected.", () => {});
+      }
+    };
+  } catch (e) {
+    if (cameraPreviewOpen) await stopCameraPreview();
+    console.error('Camera preview start failed:', e);
+    showInput("Camera preview error", "Could not start the PC camera: " + e.message, () => {});
+  } finally {
+    cameraPreviewStarting = false;
+  }
+}
+let cameraPreviewDrag = null;
+$('cameraPreview').addEventListener('pointerdown', event => {
+  const preview = $('cameraPreview');
+  if (!preview.classList.contains('pip') || event.target.closest('button')) return;
+  const rect = preview.getBoundingClientRect();
+  const bounds = viewer.getBoundingClientRect();
+  cameraPreviewDrag = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    left: rect.left - bounds.left,
+    top: rect.top - bounds.top
+  };
+  event.preventDefault();
+  event.stopPropagation();
+  event.currentTarget.setPointerCapture(event.pointerId);
+});
+$('cameraPreview').addEventListener('pointermove', event => {
+  if (!cameraPreviewDrag || cameraPreviewDrag.pointerId !== event.pointerId) return;
+  const preview = $('cameraPreview');
+  const bounds = viewer.getBoundingClientRect();
+  const clipLeft = Math.max(0, bounds.left);
+  const clipTop = Math.max(0, bounds.top);
+  const clipRight = Math.min(window.innerWidth, bounds.right);
+  const clipBottom = Math.min(window.innerHeight, bounds.bottom);
+  const visibleWidth = Math.min(48, preview.offsetWidth, Math.max(0, clipRight - clipLeft));
+  const visibleHeaderHeight = Math.min(36, preview.offsetHeight, Math.max(0, clipBottom - clipTop));
+  const minLeft = clipLeft - bounds.left + visibleWidth - preview.offsetWidth;
+  const maxLeft = clipRight - bounds.left - visibleWidth;
+  const minTop = clipTop - bounds.top;
+  const maxTop = Math.max(minTop, clipBottom - bounds.top - visibleHeaderHeight);
+  const left = Math.max(minLeft, Math.min(maxLeft, cameraPreviewDrag.left + event.clientX - cameraPreviewDrag.startX));
+  const top = Math.max(minTop, Math.min(maxTop, cameraPreviewDrag.top + event.clientY - cameraPreviewDrag.startY));
+  preview.style.left = left + 'px';
+  preview.style.top = top + 'px';
+  preview.style.right = 'auto';
+  preview.style.bottom = 'auto';
+  event.preventDefault();
+  event.stopPropagation();
+});
+const finishCameraPreviewDrag = event => {
+  if (cameraPreviewDrag && cameraPreviewDrag.pointerId === event.pointerId) cameraPreviewDrag = null;
+};
+$('cameraPreview').addEventListener('pointerup', finishCameraPreviewDrag);
+$('cameraPreview').addEventListener('pointercancel', finishCameraPreviewDrag);
+document.addEventListener('click', (e) => {
+  if (!$('toolsMenu').contains(e.target) && e.target !== $('toolsBtn')) closeToolsMenu();
+});
+function askPin(mode) {
+  showInput("AUTH // SECURITY PIN", "", (pin) => {
+    if (pin === "9999") {
+      if (mode === 'terminal') openTerminal();
+      if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
+      if (mode === 'files') openFiles();
+      if (mode === 'processes') openProcesses();
+      if (mode === 'update') openUpdatePicker();
+    } else {
+      showOutput("ACCESS DENIED", "Wrong PIN. Enter the correct PIN to continue.", () => askPin(mode), {
+        prompt: 'PIN>',
+        btn: 'RETRY',
+        placeholder: 'Enter security PIN'
+      });
+    }
+  }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Enter security PIN'});
+}
+function openDevices() {
+  showInput("AUTH // SECURITY PIN", "", (pin) => {
+    if (pin === "9999") {
+      closeModal();
+      openDevicesManager();
+    } else {
+      showOutput("ACCESS DENIED", "Wrong PIN. Enter the correct PIN to continue.", () => openDevices(), {
+        prompt: 'PIN>',
+        btn: 'RETRY',
+        placeholder: 'Enter security PIN'
+      });
+    }
+  }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Enter security PIN'});
+}
+async function openDevicesManager() {
+  mountDevicesModal();
+  $('deviceName').value = '';
+  $('deviceIp').value = '';
+  $('devicesModal').classList.add('show');
+  $('deviceStatus').classList.remove('error');
+  $('deviceStatus').textContent = 'LOADING SAVED DEVICES...';
+  await refreshDevices();
+}
+function closeDevices() {
+  $('devicesModal').classList.remove('show');
+}
+let aiHistory = [];
+let aiSessionId = '';
+let aiInFlight = false;
+let aiCurrentRequest = '';
+let aiThinkingNode = null;
+let aiPendingApproval = null;
+
+function generateAiSessionId() {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
+}
+function appendAiEntry(cls, builder) {
+  const log = $('aiCmdLog');
+  const el = document.createElement('div');
+  el.className = 'ai-entry ' + cls;
+  builder(el);
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+function removeAiThinking() {
+  if (aiThinkingNode) {
+    aiThinkingNode.remove();
+    aiThinkingNode = null;
+  }
+}
+function resetAiSessionState(clearLog = true) {
+  aiHistory = [];
+  aiInFlight = false;
+  aiCurrentRequest = '';
+  aiPendingApproval = null;
+  removeAiThinking();
+  const btn = $('aiCmdSubmitBtn');
+  if (btn) btn.disabled = false;
+  if (clearLog && $('aiCmdLog')) $('aiCmdLog').replaceChildren();
+}
+function openAiCmd() {
+  mountAiCmdModal();
+  if (!aiSessionId) aiSessionId = generateAiSessionId();
+  $('aiCmdTitle').textContent = 'AI CMD // ' + aiSessionId;
+  $('aiCmdModal').classList.add('show');
+  setTimeout(() => {
+    if ($('aiCmdModal').classList.contains('show')) $('aiCmdInput').focus();
+  }, 80);
+}
+function clearAiCmd() {
+  aiSessionId = generateAiSessionId();
+  $('aiCmdTitle').textContent = 'AI CMD // ' + aiSessionId;
+  resetAiSessionState(true);
+  $('aiCmdInput').focus();
+}
+function closeAiCmd() {
+  $('aiCmdModal').classList.remove('show');
+  aiSessionId = '';
+  resetAiSessionState(true);
+  $('aiCmdInput').value = '';
+}
+function submitAiCmd() {
+  if (aiInFlight) return;
+  const input = $('aiCmdInput');
+  const text = (input.value || '').trim();
+  if (!text) return;
+  input.value = '';
+  if (aiPendingApproval && aiPendingApproval.disableButtons) {
+    aiPendingApproval.disableButtons();
+    aiPendingApproval = null;
+  }
+  aiCurrentRequest = text;
+  aiInFlight = true;
+  $('aiCmdSubmitBtn').disabled = true;
+
+  appendAiEntry('ai-req', el => {
+    el.textContent = '> ' + text;
+  });
+  aiThinkingNode = appendAiEntry('ai-thinking', el => {
+    el.textContent = 'thinking...';
+  });
+
+  wsSend({
+    action: 'ai_command',
+    pin: '9999',
+    text,
+    history: aiHistory.map(item => ({ request: item.request, command: item.command }))
+  });
+}
+function handleAiResult(res) {
+  removeAiThinking();
+  aiInFlight = false;
+  $('aiCmdSubmitBtn').disabled = false;
+  if (!res || typeof res !== 'object') return;
+
+  if (res.error) {
+    const refuseMatch = typeof res.error === 'string' && res.error.match(/^REFUSE:\s*(.*)$/i);
+    if (refuseMatch) {
+      const reason = (refuseMatch[1] || '').trim() || 'Request declined.';
+      appendAiEntry('ai-refuse', el => {
+        const badge = document.createElement('div');
+        badge.className = 'ai-badge';
+        badge.textContent = 'AI DECLINED';
+        const msg = document.createElement('div');
+        msg.textContent = 'AI declined: ' + reason;
+        el.append(badge, msg);
+      });
+    } else {
+      appendAiEntry('ai-err', el => {
+        const badge = document.createElement('div');
+        badge.className = 'ai-badge';
+        badge.textContent = 'ERROR';
+        const msg = document.createElement('div');
+        msg.textContent = res.error;
+        el.append(badge, msg);
+      });
+    }
+    aiCurrentRequest = '';
+    if (aiPendingApproval && aiPendingApproval.disableButtons) {
+      aiPendingApproval.disableButtons();
+      aiPendingApproval = null;
+    }
+    return;
+  }
+
+  if (res.executed === true) {
+    const reqText = (aiPendingApproval && aiPendingApproval.request) || aiCurrentRequest || '';
+    if (aiPendingApproval && aiPendingApproval.disableButtons) {
+      aiPendingApproval.disableButtons();
+      aiPendingApproval = null;
+    }
+    const cmdText = res.command || '';
+    const outText = res.output !== undefined ? res.output : '';
+    appendAiEntry('ai-safe', el => {
+      const badge = document.createElement('div');
+      badge.className = 'ai-badge';
+      badge.textContent = 'SAFE // EXECUTED';
+      const cmdEl = document.createElement('div');
+      cmdEl.className = 'ai-cmd-text';
+      cmdEl.textContent = '$ ' + cmdText;
+      const outEl = document.createElement('div');
+      outEl.className = 'ai-cmd-out';
+      outEl.textContent = outText || '(no output)';
+      el.append(badge, cmdEl, outEl);
+    });
+    if (cmdText) aiHistory.push({ request: reqText, command: cmdText });
+    aiCurrentRequest = '';
+    return;
+  }
+
+  if (res.risk === 'safe' && res.output !== undefined) {
+    const cmdText = res.command || '';
+    appendAiEntry('ai-safe', el => {
+      const badge = document.createElement('div');
+      badge.className = 'ai-badge';
+      badge.textContent = 'SAFE' + (res.reason ? ' // ' + res.reason : '');
+      const cmdEl = document.createElement('div');
+      cmdEl.className = 'ai-cmd-text';
+      cmdEl.textContent = '$ ' + cmdText;
+      const outEl = document.createElement('div');
+      outEl.className = 'ai-cmd-out';
+      outEl.textContent = res.output || '(no output)';
+      el.append(badge, cmdEl, outEl);
+    });
+    if (cmdText) aiHistory.push({ request: aiCurrentRequest, command: cmdText });
+    aiCurrentRequest = '';
+    return;
+  }
+
+  if (res.risk === 'warn') {
+    const reqText = aiCurrentRequest;
+    const cmdText = res.command || '';
+    aiCurrentRequest = '';
+    appendAiEntry('ai-warn', el => {
+      const badge = document.createElement('div');
+      badge.className = 'ai-badge';
+      badge.textContent = '⚠ RISKY // WAITING APPROVAL';
+      const cmdEl = document.createElement('div');
+      cmdEl.className = 'ai-cmd-text';
+      cmdEl.textContent = '$ ' + cmdText;
+      const reasonEl = document.createElement('div');
+      reasonEl.className = 'ai-cmd-reason';
+      reasonEl.textContent = res.reason || 'Flagged as potentially risky.';
+      const row = document.createElement('div');
+      row.className = 'ai-approval-row';
+      const runBtn = document.createElement('button');
+      runBtn.type = 'button';
+      runBtn.className = 'ai-btn-run-anyway';
+      runBtn.textContent = '⚠ Run anyway';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'ai-btn-cancel';
+      cancelBtn.textContent = 'Cancel';
+
+      const disableButtons = () => {
+        runBtn.disabled = true;
+        cancelBtn.disabled = true;
+      };
+      aiPendingApproval = { request: reqText, command: cmdText, disableButtons };
+
+      runBtn.onclick = () => {
+        if (aiInFlight) return;
+        disableButtons();
+        aiInFlight = true;
+        $('aiCmdSubmitBtn').disabled = true;
+        aiPendingApproval = { request: reqText, command: cmdText, disableButtons };
+        aiThinkingNode = appendAiEntry('ai-thinking', t => {
+          t.textContent = 'thinking...';
+        });
+        wsSend({ action: 'ai_command_execute', pin: '9999', command: cmdText });
+      };
+      cancelBtn.onclick = () => {
+        disableButtons();
+        if (aiPendingApproval && aiPendingApproval.command === cmdText) {
+          aiPendingApproval = null;
+        }
+        appendAiEntry('ai-warn', c => {
+          c.textContent = 'cancelled';
+        });
+      };
+
+      row.append(runBtn, cancelBtn);
+      el.append(badge, cmdEl, reasonEl, row);
+    });
+  }
+}
+async function downloadProxyDiagnostics() {
+  const status = $('deviceStatus');
+  status.classList.remove('error');
+  status.textContent = 'PREPARING DIAGNOSTICS...';
+  try {
+    const response = await fetch('/api/proxy/diagnostics?pin=9999');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    const link = document.createElement('a');
+    const objectUrl = URL.createObjectURL(blob);
+    link.href = objectUrl;
+    link.download = 'proxy_debug.log';
+    link.click();
+    URL.revokeObjectURL(objectUrl);
+    status.textContent = 'PROXY LOG DOWNLOADED';
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = `LOG ERROR: ${error.message}`;
+  }
+}
+async function refreshDevices() {
+  const list = $('deviceList');
+  const status = $('deviceStatus');
+  list.replaceChildren();
+  status.classList.remove('error');
+  try {
+    const response = await fetch('/api/devices');
+    const devices = await response.json();
+    if (!response.ok) throw new Error(devices.error || `HTTP ${response.status}`);
+    if (!Array.isArray(devices)) throw new Error('Invalid device list received');
+    if (!devices.length) {
+      const empty = document.createElement('div');
+      empty.className = 'devices-empty';
+      empty.textContent = 'NO SAVED DEVICES';
+      list.appendChild(empty);
+    } else {
+      devices.forEach(device => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'device-card';
+        const name = document.createElement('span');
+        name.className = 'device-card-name';
+        name.textContent = device.name;
+        const ip = document.createElement('span');
+        ip.className = 'device-card-ip';
+        ip.textContent = device.ip;
+        button.append(name, ip);
+        button.addEventListener('click', () => openDeviceProxy(device));
+        list.appendChild(button);
+      });
+    }
+    status.textContent = `${devices.length} DEVICE${devices.length === 1 ? '' : 'S'} SAVED`;
+    return true;
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = `ERROR: ${error.message}`;
+    return false;
+  }
+}
+function openDeviceProxy(device) {
+  const url = `/proxy/${encodeURIComponent(device.ip)}/?pin=9999`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+async function submitDevice(event) {
+  event.preventDefault();
+  const status = $('deviceStatus');
+  const addButton = $('addDeviceBtn');
+  const name = $('deviceName').value.trim();
+  const ip = $('deviceIp').value.trim();
+  status.classList.remove('error');
+  addButton.disabled = true;
+  status.textContent = 'ADDING DEVICE...';
+  try {
+    const response = await fetch('/api/devices?pin=9999', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, ip})
+    });
+    let result;
+    try {
+      result = await response.json();
+    } catch (error) {
+      throw new Error('Invalid response from device service');
+    }
+    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+    $('deviceName').value = '';
+    $('deviceIp').value = '';
+    if (await refreshDevices()) status.textContent = 'DEVICE ADDED';
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = `ERROR: ${error.message}`;
+  } finally {
+    addButton.disabled = false;
+  }
+}
+function sendPopup() {
+  showInput("MESSAGE TO PC", "", (msg) => {
+    if (msg) {
+      wsSend({action: 'popup', text: msg});
+      closeModal();
+    } else {
+      closeModal();
+    }
+  }, {prompt: 'MSG>', btn: 'SEND', placeholder: 'Type message...'});
+}
+function runTerminalCommand(raw) {
+  const cmd = (raw || '').trim();
+  const normalized = cmd.toLowerCase();
+  if (!cmd) return;
+  if (normalized === 'cls' || normalized === 'clear') {
+    if (fullscreenCmdMode) setTerminalHistory('');
+    else $('modalOutput').textContent = '';
+    focusCmdInput();
+    return;
+  }
+  if (normalized === 'exit') {
+    closeModal();
+    return;
+  }
+  lastTerminalPrompt = fullscreenCmdMode ? $('modalPrompt').textContent : '';
+  lastTerminalCommand = fullscreenCmdMode ? cmd : '';
+  const commandLine = fullscreenCmdMode ? lastTerminalPrompt + cmd : "$ " + cmd;
+  showOutput(fullscreenCmdMode ? "CMD" : "REMOTE CMD // " + cmd, commandLine + "\n\nWaiting for output...", runTerminalCommand, {
+    prompt: fullscreenCmdMode ? terminalCwd + '>' : 'C:\\Demo>',
+    btn: 'RUN',
+    isTerm: true,
+    showChips: !fullscreenCmdMode,
+    compactTerm: true,
+    terminalOutput: true,
+    fullscreenCmd: fullscreenCmdMode,
+    placeholder: fullscreenCmdMode ? '' : 'Type another command...'
+  });
+  if (fullscreenCmdMode) $('modalBox').classList.add('command-pending');
+  wsSend({action: 'terminal', pin: "9999", cmd: cmd, fullscreen_cmd: fullscreenCmdMode});
+  if (!fullscreenCmdMode) focusCmdInput();
+}
+function runQuickCmd(cmd) {
+  runTerminalCommand(cmd);
+}
+function openTerminal() {
+  if (viewer.classList.contains('fullscreen') && currentMode === 'screen') {
+    showInput("CMD", "", runTerminalCommand, {
+      prompt: terminalCwd + '>',
+      btn: 'RUN',
+      isTerm: true,
+      showChips: false,
+      compactTerm: true,
+      terminalOutput: true,
+      fullscreenCmd: true,
+      placeholder: ''
+    });
+    activateFullscreenCmdKeyboard();
+    focusCmdInput();
+    return;
+  }
+  showInput("REMOTE CMD // C:\\Demo", "", runTerminalCommand, {
+    prompt: 'C:\\Demo>',
+    btn: 'RUN',
+    isTerm: true,
+    showChips: true,
+    compactTerm: true,
+    terminalOutput: true,
+    placeholder: 'Type a command or tap a chip...'
+  });
+}
+function openFiles() {
+  fileHistory = ['C:\\'];
+  fileHistoryIndex = 0;
+  currentBrowsePath = 'C:\\';
+  showOutput("FILE BROWSER", "Loading C:\\...", requestFiles, {
+    prompt: 'PATH>',
+    btn: 'OPEN',
+    isTerm: true,
+    compactTerm: true,
+    placeholder: 'Enter another folder path...',
+    defaultValue: "C:\\",
+    noFocus: true,
+    allowInput: true
+  });
+  wsSend({action: 'list_files', pin: "9999", path: "C:\\"});
+}
+
+function openProcesses() {
+  processManagerActive = false;
+  showOutput("PROCESS MANAGER", "Loading running processes...", openProcesses, {
+    prompt: 'PROC>',
+    btn: 'REFRESH',
+    isTerm: true,
+    noFocus: true
+  });
+  wsSend({action: 'list_processes', pin: "9999"});
+}
+
+function uploadIntoFolder(folder) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.style.display = 'none';
+  input.onchange = () => {
+    if (input.files && input.files[0]) uploadFileToPc(input.files[0], folder);
+  };
+  document.body.appendChild(input);
+  input.click();
+  setTimeout(() => input.remove(), 60000);
+}
+
+function uploadFileToPc(file, folder) {
+  const query = `?pin=9999&path=${encodeURIComponent(folder)}&name=${encodeURIComponent(file.name)}`;
+  showOutput(
+    "UPLOADING FILE",
+    `File: ${file.name}\nSize: ${(file.size / (1024 * 1024)).toFixed(1)} MB\n\nStarting upload...`,
+    null,
+    {prompt: 'UPLOAD>', btn: 'WAIT', isTerm: true, noFocus: true}
+  );
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/upload' + query, true);
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+  xhr.upload.onprogress = event => {
+    if (!event.lengthComputable) return;
+    const pct = Math.round((event.loaded / event.total) * 100);
+    const loadedMb = (event.loaded / (1024 * 1024)).toFixed(1);
+    const totalMb = (event.total / (1024 * 1024)).toFixed(1);
+    $('modalOutput').textContent =
+      `File: ${file.name}\n${pct}% (${loadedMb} / ${totalMb} MB)`;
+  };
+  xhr.onload = () => {
+    try {
+      const res = JSON.parse(xhr.responseText);
+      const result = res.upload;
+      if (!result || !result.success) {
+        showOutput("UPLOAD FAILED", result && result.error ? result.error : 'Upload failed.', null, {
+          prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true
+        });
+      } else {
+        showOutput("UPLOAD COMPLETE", `${result.message}\n\n${result.path}${result.warning ? '\n\n' + result.warning : ''}`, null, {
+          prompt: 'OK>', btn: 'CLOSE', isTerm: true, noFocus: true
+        });
+      }
+    } catch (e) {
+      showOutput("UPLOAD FAILED", "The server returned an invalid response.", null, {
+        prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true
+      });
+    }
+  };
+  xhr.onerror = () => showOutput("UPLOAD FAILED", "Network error. Check your connection.", null, {
+    prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true
+  });
+  xhr.send(file);
+}
+
+function renderProcessList(processes, query = '') {
+  const out = $('modalOutput');
+  out.innerHTML = '';
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredProcesses = normalizedQuery
+    ? processes.filter(process =>
+        String(process.name || '').toLowerCase().includes(normalizedQuery) ||
+        String(process.pid).includes(normalizedQuery)
+      )
+    : processes;
+  const summary = document.createElement('div');
+  summary.style.cssText = 'color:#22d3ee;font-weight:700;margin-bottom:8px;';
+  summary.textContent = normalizedQuery
+    ? `MATCHING PROCESSES (${filteredProcesses.length} OF ${processes.length})`
+    : `RUNNING PROCESSES (${processes.length})`;
+  out.appendChild(summary);
+
+  filteredProcesses.forEach(process => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:3px 0;';
+    const info = document.createElement('div');
+    info.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+    info.textContent = `${process.name || '(unknown)'}  |  PID ${process.pid}  |  ${process.memory_mb.toFixed(1)} MB`;
+    info.title = info.textContent;
+    const kill = document.createElement('button');
+    kill.className = 'file-item';
+    kill.style.cssText += 'border-color:rgba(248,113,113,.6);color:#f87171;';
+    kill.textContent = process.protected ? 'PROTECTED' : 'KILL';
+    kill.disabled = process.protected;
+    if (!process.protected) {
+      kill.onclick = () => {
+        kill.disabled = true;
+        kill.textContent = 'KILLING...';
+        wsSend({action: 'kill_process', pin: "9999", pid: process.pid});
+      };
+    }
+    row.appendChild(info);
+    row.appendChild(kill);
+    out.appendChild(row);
+  });
+
+  if (!filteredProcesses.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:#74887e;font-style:italic;margin-top:8px;';
+    empty.textContent = 'No matching processes.';
+    out.appendChild(empty);
+  }
+}
+
+function openUpdatePicker() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.exe';
+  input.style.display = 'none';
+  input.onchange = () => {
+    if (input.files && input.files[0]) uploadUpdateFile(input.files[0]);
+  };
+  document.body.appendChild(input);
+  input.click();
+  setTimeout(() => input.remove(), 60000);
+}
+
+function uploadUpdateFile(file) {
+  showOutput("OTA UPDATE", "Preparing upload...\n\nFile: " + file.name + "\nSize: " + (file.size / (1024 * 1024)).toFixed(1) + " MB\n\n⚠️ Warning: Large file (~150 MB). Wi-Fi recommended.", null, {
+    prompt: 'UPLOAD>',
+    btn: 'WAIT',
+    isTerm: true,
+    noFocus: true
+  });
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/update/upload?pin=9999', true);
+  xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+
+  xhr.upload.onprogress = (e) => {
+    if (e.lengthComputable) {
+      const pct = Math.round((e.loaded / e.total) * 100);
+      const loadedMb = (e.loaded / (1024 * 1024)).toFixed(1);
+      const totalMb = (e.total / (1024 * 1024)).toFixed(1);
+      const out = $('modalOutput');
+      out.innerHTML = '';
+      const line = document.createElement('div');
+      line.style.cssText = 'color:#22d3ee;font-weight:700;margin-bottom:8px;';
+      line.textContent = 'Uploading books.exe...';
+      out.appendChild(line);
+      const p = document.createElement('div');
+      p.style.cssText = 'color:#86efac;font-size:16px;font-weight:700;';
+      p.textContent = pct + '% (' + loadedMb + ' / ' + totalMb + ' MB)';
+      out.appendChild(p);
+      const bar = document.createElement('div');
+      bar.style.cssText = 'height:8px;background:rgba(52,211,153,.15);border-radius:4px;margin-top:10px;overflow:hidden;';
+      const fill = document.createElement('div');
+      fill.style.cssText = 'height:100%;background:#34d399;width:' + pct + '%;transition:width .2s;';
+      bar.appendChild(fill);
+      out.appendChild(bar);
+    }
+  };
+
+  xhr.onload = () => {
+    try {
+      const res = JSON.parse(xhr.responseText);
+      if (res.error) {
+        showOutput("UPDATE FAILED", res.error, null, {prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true});
+      } else {
+        showOutput("UPDATE ACCEPTED", (res.result || "Success") + "\n\n📱 The PC will now swap and restart.\n\n⏱ Refresh this page in 15 seconds.\n\nAuto-refresh in 15s...", null, {prompt: 'OK>', btn: 'REFRESH NOW', isTerm: true, noFocus: true});
+        setTimeout(() => location.reload(), 15000);
+      }
+    } catch (e) {
+      showOutput("PARSE ERROR", String(e) + "\n\nRaw: " + xhr.responseText.slice(0, 200), null, {prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true});
+    }
+  };
+
+  xhr.onerror = () => {
+    showOutput("NETWORK ERROR", "Upload failed. Check your connection.\n\nIf file is large, try over Wi-Fi.", null, {prompt: 'ERR>', btn: 'CLOSE', isTerm: true, noFocus: true});
+  };
+
+  xhr.send(file);
+}
+
+let currentBrowsePath = 'C:\\';
+let fileHistory = ['C:\\'];
+let fileHistoryIndex = 0;
+
+function getParentFolderPath(path) {
+  const value = String(path || '').trim();
+  if (!value) return 'C:\\';
+  const normalized = value.replace(/[\\\/]+$/, '');
+  if (/^[A-Za-z]:$/.test(normalized)) return normalized + '\\';
+  if (/^\\\\[^\\]+\\[^\\]+$/.test(normalized)) return normalized;
+  const separator = normalized.lastIndexOf('\\');
+  if (separator <= 2) return normalized.slice(0, 3) || 'C:\\';
+  return normalized.slice(0, separator);
+}
+
+function requestFiles(path, historyMode = 'push') {
+  const folder = (path || '').trim();
+  if (!folder) return closeModal();
+  if (historyMode === 'push' && folder !== currentBrowsePath) {
+    fileHistory = fileHistory.slice(0, fileHistoryIndex + 1);
+    fileHistory.push(folder);
+    fileHistoryIndex = fileHistory.length - 1;
+  }
+  currentBrowsePath = folder;
+  showOutput("LOADING FILES", "Reading folder: " + folder, requestFiles, {
+    prompt: 'PATH>',
+    btn: 'OPEN',
+    isTerm: true,
+    compactTerm: true,
+    placeholder: 'Enter another folder path...',
+    defaultValue: folder,
+    noFocus: true,
+    allowInput: true
+  });
+  wsSend({action: 'list_files', pin: "9999", path: folder});
+}
+
+function navigateFileHistory(direction) {
+  const nextIndex = fileHistoryIndex + direction;
+  if (nextIndex < 0 || nextIndex >= fileHistory.length) return;
+  fileHistoryIndex = nextIndex;
+  requestFiles(fileHistory[fileHistoryIndex], 'history');
+}
+
+function renderFileBrowser(data) {
+  const out = $('modalOutput');
+  out.innerHTML = '';
+  const pathLabel = document.createElement('div');
+  pathLabel.style.cssText = 'color:#22d3ee;font-weight:700;margin-bottom:8px;word-break:break-all;';
+  pathLabel.textContent = '📂 ' + data.path;
+  out.appendChild(pathLabel);
+
+  const navRow = document.createElement('div');
+  navRow.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;';
+  const backBtn = document.createElement('button');
+  backBtn.className = 'file-item';
+  backBtn.style.cssText += 'border-color:rgba(251,191,36,.5);color:#fbbf24;';
+  backBtn.textContent = '◀';
+  backBtn.title = 'Back';
+  backBtn.disabled = fileHistoryIndex <= 0;
+  backBtn.onclick = () => navigateFileHistory(-1);
+  const forwardBtn = document.createElement('button');
+  forwardBtn.className = 'file-item';
+  forwardBtn.style.cssText += 'border-color:rgba(251,191,36,.5);color:#fbbf24;';
+  forwardBtn.textContent = '▶';
+  forwardBtn.title = 'Forward';
+  forwardBtn.disabled = fileHistoryIndex >= fileHistory.length - 1;
+  forwardBtn.onclick = () => navigateFileHistory(1);
+  const upBtn = document.createElement('button');
+  upBtn.className = 'file-item';
+  upBtn.style.cssText += 'border-color:rgba(34,211,238,.35);color:#67e8f9;';
+  upBtn.textContent = '⬆';
+  upBtn.title = 'Parent folder';
+  const parentPath = getParentFolderPath(data.path);
+  upBtn.disabled = parentPath === data.path;
+  upBtn.onclick = () => requestFiles(parentPath);
+  navRow.appendChild(backBtn);
+  navRow.appendChild(forwardBtn);
+  navRow.appendChild(upBtn);
+  out.appendChild(navRow);
+
+  const folders = (data.folders || []).slice().sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base', numeric: true}));
+  const files = (data.files || []).slice().sort((a, b) => a.localeCompare(b, undefined, {sensitivity: 'base', numeric: true}));
+
+  if (folders.length) {
+    const fh = document.createElement('div');
+    fh.style.cssText = 'color:#34d399;font-weight:700;margin:10px 0 4px;';
+    fh.textContent = '[FOLDERS] (' + folders.length + ')';
+    out.appendChild(fh);
+    folders.forEach(name => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:3px 0;';
+      const btn = document.createElement('button');
+      btn.className = 'file-item';
+      btn.style.cssText += 'flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      btn.textContent = '📁 ' + name;
+      btn.title = name;
+      const fullPath = data.path.endsWith('\\') ? data.path + name : data.path + '\\' + name;
+      btn.onclick = () => requestFiles(fullPath);
+      const upload = document.createElement('button');
+      upload.className = 'file-item';
+      upload.style.cssText += 'border-color:rgba(52,211,153,.5);color:#34d399;';
+      upload.textContent = '⬆';
+      upload.title = 'Upload to this folder';
+      upload.onclick = (e) => {
+        e.stopPropagation();
+        uploadIntoFolder(fullPath);
+      };
+      const dl = document.createElement('button');
+      dl.className = 'file-item';
+      dl.style.cssText += 'border-color:rgba(34,211,238,.4);color:#67e8f9;';
+      dl.textContent = '⬇ ZIP';
+      dl.onclick = (e) => {
+        e.stopPropagation();
+        showDownloadConfirm(name + '.zip', fullPath, true);
+      };
+      row.appendChild(btn);
+      row.appendChild(upload);
+      row.appendChild(dl);
+      out.appendChild(row);
+    });
+  }
+
+  if (files.length) {
+    const fh = document.createElement('div');
+    fh.style.cssText = 'color:#34d399;font-weight:700;margin:10px 0 4px;';
+    fh.textContent = '[FILES] (' + files.length + ')';
+    out.appendChild(fh);
+    files.forEach(name => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:3px 0;';
+      const btn = document.createElement('button');
+      btn.className = 'file-item is-file';
+      btn.style.cssText += 'flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+      btn.textContent = '📄 ' + name;
+      btn.title = name;
+      const fullPath = data.path.endsWith('\\') ? data.path + name : data.path + '\\' + name;
+      btn.onclick = () => {
+        showFilePreview(name, fullPath);
+      };
+      row.appendChild(btn);
+      const dl = document.createElement('button');
+      dl.className = 'file-item is-file';
+      dl.style.cssText += 'border-color:rgba(34,211,238,.4);color:#67e8f9;';
+      dl.textContent = '⬇';
+      dl.onclick = (e) => {
+        e.stopPropagation();
+        showDownloadConfirm(name, fullPath, false);
+      };
+      row.appendChild(dl);
+      out.appendChild(row);
+    });
+  }
+
+  if (!folders.length && !files.length) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'color:#74887e;font-style:italic;margin-top:8px;';
+    empty.textContent = '(empty folder)';
+    out.appendChild(empty);
+  }
+}
+
+function showFilePreview(name, fullPath) {
+  const out = $('modalOutput');
+  out.innerHTML = '';
+  const title = document.createElement('div');
+  title.style.cssText = 'color:#22d3ee;font-weight:700;margin-bottom:8px;font-size:14px;';
+  title.textContent = '📄 ' + name;
+  out.appendChild(title);
+  const info = document.createElement('div');
+  info.style.cssText = 'color:#86efac;margin-bottom:12px;word-break:break-all;';
+  info.textContent = 'Path: ' + fullPath;
+  out.appendChild(info);
+
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  const canView = ['jpg','jpeg','png','gif','webp','bmp','svg','pdf','mp4','webm','mp3','wav','ogg','txt','log','json','xml','csv','html','htm','js','css','md'].includes(ext);
+
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+
+  if (canView) {
+    const prevBtn = document.createElement('button');
+    prevBtn.className = 'file-item';
+    prevBtn.style.cssText += 'border-color:rgba(134,239,172,.6);color:#bbf7d0;padding:10px 14px;';
+    prevBtn.textContent = '👁 View in Browser';
+    prevBtn.onclick = () => {
+      const url = '/view?path=' + encodeURIComponent(fullPath);
+      window.open(url, '_blank', 'noopener');
+    };
+    btnRow.appendChild(prevBtn);
+  }
+
+  const dlBtn = document.createElement('button');
+  dlBtn.className = 'file-item';
+  dlBtn.style.cssText += 'border-color:rgba(34,211,238,.6);color:#67e8f9;padding:10px 14px;';
+  dlBtn.textContent = '⬇ Download to Phone';
+  dlBtn.onclick = () => showDownloadConfirm(name, fullPath, false);
+  btnRow.appendChild(dlBtn);
+
+  const openBtn = document.createElement('button');
+  openBtn.className = 'file-item';
+  openBtn.style.cssText += 'border-color:rgba(134,239,172,.4);color:#bbf7d0;padding:10px 14px;';
+  openBtn.textContent = '👁 Open on PC';
+  openBtn.onclick = () => {
+    wsSend({action: 'open_file_on_pc', path: fullPath, pin: "9999"});
+    closeModal();
+  };
+  btnRow.appendChild(openBtn);
+
+  const backBtn = document.createElement('button');
+  backBtn.className = 'file-item';
+  backBtn.style.cssText += 'border-color:rgba(255,255,255,.2);color:#74887e;padding:10px 14px;';
+  backBtn.textContent = '◀ Back';
+  backBtn.onclick = () => requestFiles(currentBrowsePath);
+  btnRow.appendChild(backBtn);
+  out.appendChild(btnRow);
+}
+
+function showDownloadConfirm(name, fullPath, isFolder) {
+  const out = $('modalOutput');
+  out.innerHTML = '';
+  const title = document.createElement('div');
+  title.style.cssText = 'color:#fbbf24;font-weight:700;margin-bottom:8px;font-size:14px;';
+  title.textContent = isFolder ? '📁 Download folder as ZIP?' : '📄 Download file?';
+  out.appendChild(title);
+  const info = document.createElement('div');
+  info.style.cssText = 'color:#86efac;margin-bottom:12px;word-break:break-all;';
+  info.textContent = name;
+  out.appendChild(info);
+  const note = document.createElement('div');
+  note.style.cssText = 'color:#74887e;margin-bottom:12px;font-size:11px;';
+  note.textContent = isFolder ? 'Server will zip all files and folders, then send to your phone.' : 'File will be sent to your phone.';
+  out.appendChild(note);
+  const btnRow = document.createElement('div');
+  btnRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
+  const yesBtn = document.createElement('button');
+  yesBtn.className = 'file-item';
+  yesBtn.style.cssText += 'border-color:rgba(34,211,238,.6);color:#67e8f9;padding:10px 14px;font-weight:700;';
+  yesBtn.textContent = '✅ YES, Download';
+  yesBtn.onclick = () => {
+    const url = (isFolder ? '/download_zip?path=' : '/download?path=') + encodeURIComponent(fullPath);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = isFolder ? (name.endsWith('.zip') ? name : name + '.zip') : name;
+    a.click();
+    requestFiles(currentBrowsePath);
+  };
+  const noBtn = document.createElement('button');
+  noBtn.className = 'file-item';
+  noBtn.style.cssText += 'border-color:rgba(255,255,255,.2);color:#74887e;padding:10px 14px;';
+  noBtn.textContent = '❌ Cancel';
+  noBtn.onclick = () => requestFiles(currentBrowsePath);
+  btnRow.appendChild(yesBtn);
+  btnRow.appendChild(noBtn);
+  out.appendChild(btnRow);
+}
+
+function clearPhoto() {
+  const old = photo.src;
+  if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+  photo.removeAttribute('src');
+}
+function hideCursor() { vcur.style.display = 'none'; }
+
+function applyTransform() {
+  const vw = viewportWrap.clientWidth || 1;
+  const vh = viewportWrap.clientHeight || 1;
+  if (zoom <= 1.01) { zoom = 1; panX = 0; panY = 0; }
+  else {
+    panX = clamp(panX, vw - vw * zoom, 0);
+    panY = clamp(panY, vh - vh * zoom, 0);
+  }
+  stage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  $('zoomResetBtn').style.display = (currentMode === 'screen' && zoom > 1.02) ? 'inline-flex' : 'none';
+  updateHudBadge();
+}
+
+function resetZoom() { zoom = 1; panX = 0; panY = 0; applyTransform(); }
+
+function updateHudBadge() {
+  const base = inputMode === 'mouse' ? '🖱 Mouse' : '👆 Touch';
+  const dragStr = (dragLock || touch.isDown) ? ' · Drag' : '';
+  const mods = Object.keys(modState).filter(m => modState[m] > 0).map(m => m.toUpperCase());
+  const modStr = mods.length ? ' · ' + mods.join('+') : '';
+  const zStr = zoom > 1.02 ? ` · ${zoom.toFixed(1)}x` : '';
+  const btn = $('inputModeBtn');
+  btn.textContent = `${base}${dragStr}${modStr}${zStr}`;
+  btn.classList.toggle('active', inputMode === 'mouse');
+}
+
+function toggleUiHide() {
+  uiHidden = !uiHidden;
+  viewer.classList.toggle('ui-hidden', uiHidden);
+  $('uiHideBtn').textContent = uiHidden ? '👁‍🗨' : '👁';
+  $('uiHideBtn').classList.toggle('active', uiHidden);
+}
+
+function setPreset(p) {
+  currentPreset = p;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === p));
+  $('dockPresetBtn').textContent = p.toUpperCase();
+  if (isStreaming && currentMode === 'screen' && wsVideo && wsVideo.readyState === WebSocket.OPEN) {
+    h264GotKey = false;
+    wsVideo.send(JSON.stringify({ preset: p }));
+  }
+}
+function cyclePreset() {
+  const order = ['auto', 'hd', 'balanced', 'fast'];
+  const idx = (order.indexOf(currentPreset) + 1) % order.length;
+  setPreset(order[idx]);
+}
+function toggleInputMode() {
+  inputMode = inputMode === 'mouse' ? 'touch' : 'mouse';
+  if (dragLock) toggleDragLock();
+  updateHudBadge();
+}
+function toggleDragLock() {
+  dragLock = !dragLock;
+  const btn = $('dragLockBtn');
+  btn.classList.toggle('warn', dragLock);
+  btn.textContent = dragLock ? '✊ Dragging' : '✊ Drag';
+  wsSend({ action: dragLock ? 'mouse_down' : 'mouse_up' });
+  updateHudBadge();
+}
+
+async function setMode(mode) {
+  if (mode !== currentMode && cameraPreviewOpen) await stopCameraPreview();
+  if (isStreaming) await stopView();
+  currentMode = mode;
+  $('btnWebcam').classList.toggle('active', mode === 'webcam');
+  $('btnScreen').classList.toggle('active', mode === 'screen');
+  $('touchHint').style.display = mode === 'screen' ? 'block' : 'none';
+  $('presetRow').style.display = mode === 'screen' ? 'flex' : 'none';
+  viewer.classList.toggle('screen-mode', mode === 'screen');
+  photo.style.display = mode === 'webcam' ? 'block' : 'none';
+  screenCanvas.style.display = mode === 'screen' ? 'block' : 'none';
+  cfgQ = mode === 'webcam' ? 60 : 78;
+  cfgFps = 0.033; emaInterval = 0; lastFrameTime = 0;
+  clearPhoto();
+  hideCursor();
+  resetZoom();
+  renderNet();
+  updateCameraPreviewButtons();
+}
+
+async function startView() {
+  if (isStreaming) return;
+  const mySession = ++session;
+  clearPhoto();
+  hideCursor();
+  resetZoom();
+  $('camState').textContent = 'LINKING';
+  $('camState').className = 'chip';
+
+  if (currentMode === 'webcam') {
+    try {
+      const r = await api('/camera/start');
+      const j = await r.json();
+      if (j.result && String(j.result).indexOf('ERROR') === 0) {
+        showInput("Camera error", j.result, () => {});
+        $('camState').textContent = 'IDLE';
+        return;
+      }
+    } catch(e) { showInput("Error", "Camera start failed", () => {}); $('camState').textContent = 'IDLE'; return; }
+  }
+
+  viewer.classList.add('show');
+  viewer.classList.toggle('screen-mode', currentMode === 'screen');
+  photo.style.display = currentMode === 'webcam' ? 'block' : 'none';
+  screenCanvas.style.display = currentMode === 'screen' ? 'block' : 'none';
+
+  $('camState').textContent = currentMode === 'webcam' ? 'CAM' : 'SCREEN';
+  $('camState').className = 'chip on';
+  isStreaming = true;
+  fpsCount = 0; fpsLastTick = Date.now(); lastScreenFps = 0; streamResLabel = '';
+
+  openVideoSocket(mySession);
+
+  ensureControlSocket();
+}
+
+function updateScreenFpsChip() {
+  fpsCount++;
+  const now = Date.now();
+  if (now - fpsLastTick >= 1000) {
+    lastScreenFps = Math.round(fpsCount * 1000 / (now - fpsLastTick));
+    fpsCount = 0;
+    fpsLastTick = now;
+  }
+  const chip = $('netChip');
+  chip.textContent = (streamResLabel || 'HD') + ' · ' + (lastScreenFps || 'LIVE') + (lastScreenFps ? 'fps' : '');
+  chip.className = 'chip net good';
+}
+
+function closeH264Decoder() {
+  h264GotKey = false;
+  if (videoDecoder) {
+    try { if (videoDecoder.state !== 'closed') videoDecoder.close(); } catch(e) {}
+    videoDecoder = null;
+  }
+}
+function fallbackToJpeg(mySession) {
+  closeH264Decoder();
+  activeCodec = 'jpeg';
+  if (mySession === session && wsVideo && wsVideo.readyState === WebSocket.OPEN) {
+    wsVideo.send(JSON.stringify({ codec: 'jpeg', preset: currentPreset }));
+  }
+}
+
+async function initH264Decoder(mySession) {
+  closeH264Decoder();
+  if (!('VideoDecoder' in window) || !('EncodedVideoChunk' in window)) return false;
+  const codecs = ['avc1.42E02A', 'avc1.42E028', 'avc1.42001F'];
+  const accels = ['prefer-hardware', 'no-preference'];
+  let chosen = null;
+  for (const accel of accels) {
+    for (const codec of codecs) {
+      try {
+        const res = await VideoDecoder.isConfigSupported({ codec, hardwareAcceleration: accel, optimizeForLatency: true });
+        if (res && res.supported) { chosen = { codec, hardwareAcceleration: accel, optimizeForLatency: true }; break; }
+      } catch(e) {}
+    }
+    if (chosen) break;
+  }
+  if (!chosen) return false;
+  try {
+    videoDecoder = new VideoDecoder({
+      output: (frame) => {
+        if (mySession !== session || !isStreaming) { frame.close(); return; }
+        const fw = frame.displayWidth || frame.codedWidth;
+        const fh = frame.displayHeight || frame.codedHeight;
+        if (fw && fh && (screenCanvas.width !== fw || screenCanvas.height !== fh)) {
+          screenCanvas.width = fw;
+          screenCanvas.height = fh;
+        }
+        streamResLabel = fh + 'p GPU';
+        sctx.drawImage(frame, 0, 0);
+        frame.close();
+        updateScreenFpsChip();
+      },
+      error: (err) => {
+        console.warn('WebCodecs H264 fallback to JPEG:', err);
+        fallbackToJpeg(mySession);
+      }
+    });
+    videoDecoder.configure(chosen);
+    h264GotKey = false;
+    return true;
+  } catch(e) { closeH264Decoder(); return false; }
+}
+
+function openVideoSocket(mySession) {
+  const isScreen = currentMode === 'screen';
+  wsVideo = new WebSocket(wsURL(isScreen ? '/ws/screen' : '/ws/video'));
+  wsVideo.binaryType = isScreen ? 'arraybuffer' : 'blob';
+
+  wsVideo.onopen = async () => {
+    if (mySession !== session) return;
+    reconnectTries = 0;
+    lastFrameTime = 0; emaInterval = 0;
+    if (isScreen) {
+      const okH264 = await initH264Decoder(mySession);
+      if (mySession !== session || !wsVideo || wsVideo.readyState !== WebSocket.OPEN) return;
+      activeCodec = okH264 ? 'h264' : 'jpeg';
+      wsVideo.send(JSON.stringify({ codec: activeCodec, preset: currentPreset }));
+    } else {
+      wsVideo.send(JSON.stringify({ q: cfgQ, fps: cfgFps }));
+    }
+  };
+
+  wsVideo.onmessage = (event) => {
+    if (mySession !== session) return;
+    if (typeof event.data === 'string') {
+      if (isScreen) {
+        $('netChip').textContent = (streamResLabel ? streamResLabel + ' · ' : '') + 'SYNC';
+        $('netChip').className = 'chip net good';
+      } else if (Date.now() - lastFrameTime > 1000) {
+        $('netChip').textContent = 'IDLE';
+        $('netChip').className = 'chip net';
+      }
+      return;
+    }
+
+    if (isScreen && event.data instanceof ArrayBuffer) {
+      const buf = event.data;
+      if (buf.byteLength <= 17) return;
+      const dv = new DataView(buf);
+      const fid = dv.getUint32(0);
+      const flags = dv.getUint8(4);
+
+      if (flags === 3 || flags === 4) {
+        if (activeCodec !== 'h264' || !videoDecoder || videoDecoder.state !== 'configured') return;
+        const isKey = (flags === 3);
+        if (!isKey && !h264GotKey) {
+          if (wsVideo && wsVideo.readyState === WebSocket.OPEN) wsVideo.send(JSON.stringify({ force_full: true }));
+          return;
+        }
+        if (isKey) h264GotKey = true;
+        try {
+          videoDecoder.decode(new EncodedVideoChunk({
+            type: isKey ? 'key' : 'delta',
+            timestamp: fid * 33333,
+            data: new Uint8Array(buf, 17)
+          }));
+          if (wsVideo && wsVideo.readyState === WebSocket.OPEN) {
+            wsVideo.send(JSON.stringify({ ack: fid }));
+          }
+        } catch(e) { fallbackToJpeg(mySession); }
+        return;
+      }
+
+      const x = dv.getUint16(5), y = dv.getUint16(7), w = dv.getUint16(9), h = dv.getUint16(11), fullW = dv.getUint16(13), fullH = dv.getUint16(15);
+      const jpeg = buf.slice(17);
+
+      pendingDrawQueue = pendingDrawQueue.then(async () => {
+        if (mySession !== session || !isStreaming) return;
+        try {
+          const bmp = await createImageBitmap(new Blob([jpeg], { type: 'image/jpeg' }));
+          if (screenCanvas.width !== fullW || screenCanvas.height !== fullH) {
+            screenCanvas.width = fullW;
+            screenCanvas.height = fullH;
+          }
+          streamResLabel = fullH + 'p';
+          sctx.drawImage(bmp, x, y, w, h);
+          bmp.close();
+        } catch(e) {}
+        if (wsVideo && wsVideo.readyState === WebSocket.OPEN) wsVideo.send(JSON.stringify({ ack: fid }));
+        updateScreenFpsChip();
+      });
+      return;
+    }
+
+    if (event.data instanceof Blob) {
+      const now = Date.now();
+      const d = now - lastFrameTime;
+      if (d > 0 && d < 500) tickNet(d);
+      lastFrameTime = now;
+      const old = photo.src;
+      photo.src = URL.createObjectURL(event.data);
+      if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+    }
+  };
+
+  wsVideo.onclose = () => {
+    if (mySession !== session || !isStreaming) return;
+    $('camState').textContent = 'RETRY ' + (reconnectTries + 1);
+    if (reconnectTries < 3) {
+      reconnectTries++;
+      setTimeout(() => { if (isStreaming && mySession === session) { wsVideo = null; openVideoSocket(mySession); } }, 800);
+    } else { stopView(); showInput("Connection Lost", "Check your internet and try again.", () => {}); }
+  };
+}
+
+async function stopView() {
+  if (cameraPreviewOpen) await stopCameraPreview();
+  isStreaming = false;
+  session++;
+  stopCursorLoop();
+  releaseAllMods();
+  pendingDX = 0; pendingDY = 0; scrollRem = 0;
+  if (dragLock) toggleDragLock();
+  if (kbOpen) toggleKeyboard();
+  if (isRecording) stopRecording();
+  if (wsVideo) { wsVideo.close(); wsVideo = null; }
+  if (wsControl) { wsControl.close(); wsControl = null; }
+  closeH264Decoder();
+  clearPhoto();
+  sctx.clearRect(0, 0, screenCanvas.width, screenCanvas.height);
+  hideCursor();
+  resetZoom();
+  cursorPosKnown = false;
+  viewer.classList.remove('show');
+  inputLocked = false;
+  syncToolsToggles();
+  $('camState').textContent = 'IDLE';
+  $('camState').className = 'chip';
+  $('netChip').textContent = 'NET --';
+  $('netChip').className = 'chip net';
+  if (document.fullscreenElement) document.exitFullscreen();
+  if (currentMode === 'webcam') { try { await api('/camera/stop'); } catch(e){} }
+}
+
+function closeFullscreenKeyboard() {
+  if (kbOpen) toggleKeyboard();
+  if (systemKeyboardActive) {
+    systemKeyboardActive = false;
+    sysKb.blur();
+  }
+}
+
+function toggleFullscreen() {
+  const isFs = viewer.classList.contains('fullscreen');
+  if (!isFs) {
+    viewer.style.aspectRatio = '';
+    if (viewer.requestFullscreen) viewer.requestFullscreen().catch(() => {});
+    if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+    viewer.classList.add('fullscreen');
+    positionCameraPreview();
+    $('fsBtn').textContent = '✖';
+    resetZoom();
+    setTimeout(() => { if (cursorPosKnown) placeCursor(lastCx, lastCy); }, 150);
+  } else {
+    closeFullscreenKeyboard();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    viewer.classList.remove('fullscreen');
+    positionCameraPreview();
+    if (pcW && pcH && currentMode === 'screen') viewer.style.aspectRatio = pcW + ' / ' + pcH;
+    $('fsBtn').textContent = '⛶';
+    resetZoom();
+    setTimeout(() => { if (cursorPosKnown) placeCursor(lastCx, lastCy); }, 150);
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) {
+    closeFullscreenKeyboard();
+    if (fullscreenCmdMode) closeModal();
+    viewer.classList.remove('fullscreen');
+    positionCameraPreview();
+    if (pcW && pcH && currentMode === 'screen') viewer.style.aspectRatio = pcW + ' / ' + pcH;
+    $('fsBtn').textContent = '⛶';
+    resetZoom();
+    setTimeout(() => { if (cursorPosKnown) placeCursor(lastCx, lastCy); }, 150);
+  }
+});
+window.addEventListener('resize', () => { if (cursorPosKnown && isStreaming) placeCursor(lastCx, lastCy); });
+
+function ensureControlSocket() {
+  if (wsControl && (wsControl.readyState === WebSocket.OPEN || wsControl.readyState === WebSocket.CONNECTING)) {
+    if (wsControl.readyState === WebSocket.OPEN && isStreaming && currentMode === 'screen') {
+      startCursorLoop();
+      if (cursorPosKnown) requestAnimationFrame(() => placeCursor(lastCx, lastCy));
+    }
+    return;
+  }
+
+  const socket = new WebSocket(wsURL('/ws/control'));
+  wsControl = socket;
+  socket.onopen = () => {
+    if (wsControl !== socket) return;
+    aiHistory = [];
+    if ($('aiCmdModal').classList.contains('show')) {
+      aiSessionId = generateAiSessionId();
+      $('aiCmdTitle').textContent = 'AI CMD // ' + aiSessionId;
+    }
+    while (controlQueue.length) socket.send(controlQueue.shift());
+    if (isStreaming && currentMode === 'screen') {
+      startCursorLoop();
+      if (cursorPosKnown) requestAnimationFrame(() => placeCursor(lastCx, lastCy));
+    }
+  };
+  socket.onmessage = (event) => {
+    if (wsControl !== socket) return;
+    handleControlMessage(JSON.parse(event.data));
+  };
+  socket.onclose = () => {
+    if (wsControl !== socket) return;
+    wsControl = null;
+    aiHistory = [];
+    if (aiPendingApproval && aiPendingApproval.disableButtons) {
+      aiPendingApproval.disableButtons();
+      aiPendingApproval = null;
+    }
+    if (aiInFlight) {
+      removeAiThinking();
+      aiInFlight = false;
+      $('aiCmdSubmitBtn').disabled = false;
+      if ($('aiCmdModal').classList.contains('show')) {
+        appendAiEntry('ai-err', el => {
+          el.textContent = 'WebSocket disconnected.';
+        });
+      }
+    }
+    stopCursorLoop();
+    hideCursor();
+  };
+}
+
+function handleControlMessage(data) {
+  if (typeof data.terminal_cwd === 'string') {
+    terminalCwd = data.terminal_cwd;
+    if (fullscreenCmdMode) $('modalPrompt').textContent = terminalCwd + '>';
+  }
+  if (typeof data.screen_powered_off === 'boolean') {
+    screenPoweredOff = data.screen_powered_off;
+    syncToolsToggles();
+  }
+  if (data.screen_power_error) {
+    console.warn("Display power command failed:", data.screen_power_error);
+  }
+  if (data.sw !== undefined) {
+    pcW = data.sw; pcH = data.sh;
+    if (currentMode === 'screen' && isStreaming) {
+      if (!viewer.classList.contains('fullscreen')) viewer.style.aspectRatio = pcW + ' / ' + pcH;
+      if (!cursorPosKnown) { lastCx = pcW / 2; lastCy = pcH / 2; cursorPosKnown = true; }
+      requestAnimationFrame(() => placeCursor(lastCx, lastCy));
+    }
+    return;
+  }
+  if (data.cursor_img) {
+    vcur.src = 'data:image/png;base64,' + data.cursor_img;
+    cursorHotX = data.hx; cursorHotY = data.hy; cursorImgW = data.cw || 24;
+    if (currentMode === 'screen' && isStreaming && cursorPosKnown) placeCursor(lastCx, lastCy);
+    return;
+  }
+  if (data.cx !== undefined) {
+    if ((!touch.active || inputMode !== 'mouse') && (Date.now() - lastLocalCursorAt > 250)) {
+      lastCx = data.cx; lastCy = data.cy;
+      cursorPosKnown = true;
+      if (currentMode === 'screen' && isStreaming) placeCursor(data.cx, data.cy);
+    }
+    return;
+  }
+  if (data.terminal_out !== undefined && terminalModeActive) {
+    const output = fullscreenCmdMode
+      ? lastTerminalPrompt + lastTerminalCommand + '\n' + data.terminal_out
+      : data.terminal_out;
+    lastTerminalCommand = '';
+    $('modalBox').classList.remove('command-pending');
+    showOutput(fullscreenCmdMode ? "CMD" : "CMD OUTPUT", output, runTerminalCommand, {
+      prompt: fullscreenCmdMode ? terminalCwd + '>' : 'C:\\Demo>',
+      btn: 'RUN',
+      isTerm: true,
+      showChips: !fullscreenCmdMode,
+      compactTerm: true,
+      terminalOutput: true,
+      fullscreenCmd: fullscreenCmdMode,
+      placeholder: fullscreenCmdMode ? '' : 'Type another command...'
+    });
+    focusCmdInput();
+  }
+  if (data.files) {
+    if (data.files.error) {
+      showOutput("FILE ERROR", data.files.error, null, {
+        prompt: 'PATH>',
+        btn: 'CLOSE',
+        isTerm: true,
+        noFocus: true
+      });
+    }
+    else {
+      currentBrowsePath = data.files.path;
+      configureModalMode({
+        title: "FILE BROWSER",
+        promptText: 'PATH>',
+        btnText: 'OPEN',
+        isTerm: true,
+        compactTerm: true,
+        placeholder: 'Enter another folder path...',
+        defaultValue: data.files.path,
+        clearOut: true,
+        noFocus: true,
+        allowInput: true
+      });
+      modalCallback = requestFiles;
+      renderFileBrowser(data.files);
+    }
+  }
+  if (data.processes) {
+    if (data.processes.error) {
+      processManagerActive = false;
+      showOutput("PROCESS ERROR", data.processes.error, openProcesses, {
+        prompt: 'PROC>',
+        btn: 'RETRY',
+        isTerm: true,
+        noFocus: true
+      });
+    } else {
+      processManagerActive = true;
+      processListCache = data.processes;
+      configureModalMode({
+        title: "PROCESS MANAGER",
+        promptText: 'SEARCH>',
+        btnText: 'REFRESH',
+        isTerm: true,
+        placeholder: 'Search process name or PID...',
+        defaultValue: processSearchQuery,
+        clearOut: true,
+        noFocus: false
+      });
+      modalCallback = openProcesses;
+      renderProcessList(processListCache, processSearchQuery);
+    }
+  }
+  if (data.process_result) {
+    processManagerActive = false;
+    showOutput(
+      data.process_result.success ? "PROCESS KILLED" : "PROCESS ERROR",
+      data.process_result.message,
+      openProcesses,
+      {
+        prompt: 'PROC>',
+        btn: 'REFRESH',
+        isTerm: true,
+        noFocus: true
+      }
+    );
+  }
+  if (data.popup_error) {
+    showOutput("POPUP ERROR", data.popup_error, null, {
+      prompt: 'ERR>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+  }
+  if (data.ai_result) {
+    handleAiResult(data.ai_result);
+  }
+}
+
+function wsSend(data) {
+  if (wsControl && wsControl.readyState === WebSocket.OPEN) {
+    wsControl.send(JSON.stringify(data));
+    return;
+  }
+  if (data.action === 'screen_off' || data.action === 'screen_on') {
+    for (let i = controlQueue.length - 1; i >= 0; i--) {
+      const queuedAction = JSON.parse(controlQueue[i]).action;
+      if (queuedAction === 'screen_off' || queuedAction === 'screen_on') controlQueue.splice(i, 1);
+    }
+  }
+  if (queuedControlActions.has(data.action)) controlQueue.push(JSON.stringify(data));
+  ensureControlSocket();
+}
+
+function tickNet(d) {
+  emaInterval = emaInterval ? emaInterval * 0.5 + d * 0.5 : d;
+  const now = Date.now();
+  let q = cfgQ, f = cfgFps;
+  if (emaInterval > 160) { q = Math.max(25, cfgQ - 6); f = 0.08; }
+  else if (emaInterval > 110) { q = Math.max(30, cfgQ - 3); f = 0.055; }
+  else if (emaInterval < 75 && now - lastUp > 1500) {
+    if (cfgQ < 60) { q = cfgQ + 2; lastUp = now; }
+    f = 0.033;
+  }
+  if (q !== cfgQ || f !== cfgFps) {
+    cfgQ = q; cfgFps = f;
+    if (wsVideo && wsVideo.readyState === WebSocket.OPEN) wsVideo.send(JSON.stringify({ q: cfgQ, fps: cfgFps }));
+  }
+  renderNet();
+}
+function renderNet() {
+  const chip = $('netChip');
+  if (!emaInterval) { chip.textContent = 'NET --'; chip.className = 'chip net'; return; }
+  const ms = Math.round(emaInterval);
+  const label = emaInterval < 90 ? 'FAST' : emaInterval < 150 ? 'OK' : 'SLOW';
+  chip.textContent = label + ' ' + ms + 'ms';
+  chip.className = 'chip net ' + (emaInterval < 90 ? 'good' : emaInterval < 150 ? 'mid' : 'bad');
+}
+
+function stageContentBox() {
+  const sw = stage.clientWidth, sh = stage.clientHeight;
+  if (!sw || !sh || !pcW || !pcH) return null;
+  const imgAspect = pcW / pcH, boxAspect = sw / sh;
+  let w, h, ox, oy;
+  if (boxAspect > imgAspect) { h = sh; w = h * imgAspect; ox = (sw - w) / 2; oy = 0; }
+  else { w = sw; h = w / imgAspect; ox = 0; oy = (sh - h) / 2; }
+  return { ox, oy, w, h, k: w / pcW };
+}
+
+function placeCursor(cx, cy) {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  const box = stageContentBox();
+  if (!box) return;
+  const baseW = cursorImgW || 24;
+  const renderedW = Math.max(18, baseW * box.k);
+  const scaleFactor = renderedW / baseW;
+  vcur.style.width = renderedW + 'px';
+  vcur.style.left = (box.ox + cx * box.k - cursorHotX * scaleFactor) + 'px';
+  vcur.style.top = (box.oy + cy * box.k - cursorHotY * scaleFactor) + 'px';
+  vcur.style.display = 'block';
+}
+
+function clientToNorm(clientX, clientY) {
+  if (!pcW || !pcH) return null;
+  const r = screenCanvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const imgAspect = pcW / pcH, boxAspect = r.width / r.height;
+  let w, h, ox, oy;
+  if (boxAspect > imgAspect) { h = r.height; w = h * imgAspect; ox = (r.width - w) / 2; oy = 0; }
+  else { w = r.width; h = w / imgAspect; ox = 0; oy = (r.height - h) / 2; }
+  const nx = clamp((clientX - (r.left + ox)) / w, 0, 1);
+  const ny = clamp((clientY - (r.top + oy)) / h, 0, 1);
+  return { nx, ny };
+}
+
+function videoScale() {
+  if (!pcW || !pcH) return null;
+  const r = screenCanvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const imgAspect = pcW / pcH, boxAspect = r.width / r.height;
+  let w, h;
+  if (boxAspect > imgAspect) { h = r.height; w = h * imgAspect; }
+  else { w = r.width; h = w / imgAspect; }
+  return { sx: pcW / w, sy: pcH / h };
+}
+
+let pendingDX = 0, pendingDY = 0, scrollRem = 0;
+let cursorLoop = false, lastMoveSentAt = 0, lastLocalCursorAt = 0;
+let lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+let touch = {
+  active: false, x: 0, y: 0, startX: 0, startY: 0, dist: 0, moved: false,
+  isDown: false, twoFinger: false, twoStartTime: 0, twoMoved: false,
+  pinchDist: 0, pinchStartDist: 0, midX: 0, midY: 0, longTimer: null
+};
+
+function startCursorLoop(){ if(!cursorLoop){ cursorLoop = true; requestAnimationFrame(pumpMouse); } }
+function stopCursorLoop(){ cursorLoop = false; }
+function pumpMouse() {
+  if (!cursorLoop) return;
+  const now = performance.now();
+  if (now - lastMoveSentAt >= 20) {
+    const sdx = Math.trunc(pendingDX), sdy = Math.trunc(pendingDY);
+    if (sdx || sdy) {
+      pendingDX -= sdx; pendingDY -= sdy;
+      lastMoveSentAt = now;
+      lastLocalCursorAt = Date.now();
+      wsSend({ action: 'move_relative', dx: sdx, dy: sdy });
+    }
+  }
+  requestAnimationFrame(pumpMouse);
+}
+
+function getPinch(t0, t1) {
+  const dx = t1.clientX - t0.clientX, dy = t1.clientY - t0.clientY;
+  return { dist: Math.hypot(dx, dy), mx: (t0.clientX + t1.clientX) / 2, my: (t0.clientY + t1.clientY) / 2 };
+}
+
+stage.addEventListener('touchstart', (e) => {
+  lastStageTouchAt = Date.now();
+  if (fullscreenCmdMode) setFullscreenCmdFocus(false);
+  if (currentMode !== 'screen' || !isStreaming) return;
+  e.preventDefault();
+  touch.active = true;
+  clearTimeout(touch.longTimer);
+
+  if (e.touches.length === 2) {
+    touch.twoFinger = true;
+    touch.twoStartTime = Date.now();
+    touch.twoMoved = false;
+    const p = getPinch(e.touches[0], e.touches[1]);
+    touch.pinchDist = p.dist; touch.pinchStartDist = p.dist;
+    touch.midX = p.mx; touch.midY = p.my;
+    if (touch.isDown) { touch.isDown = false; wsSend({ action: 'mouse_up' }); }
+    return;
+  }
+
+  touch.twoFinger = false;
+  const t = e.touches[0];
+  touch.x = t.clientX; touch.y = t.clientY;
+  touch.startX = t.clientX; touch.startY = t.clientY;
+  touch.dist = 0; touch.moved = false;
+
+  touch.longTimer = setTimeout(() => {
+    if (!touch.moved && !touch.twoFinger) {
+      if (navigator.vibrate) navigator.vibrate(25);
+      if (inputMode === 'mouse') { touch.isDown = true; wsSend({ action: 'mouse_down' }); updateHudBadge(); }
+      else {
+        const pt = clientToNorm(touch.startX, touch.startY);
+        if (pt) wsSend({ action: 'right_click_at', nx: pt.nx, ny: pt.ny });
+        touch.moved = true;
+      }
+    }
+  }, 380);
+}, { passive: false });
+
+stage.addEventListener('touchmove', (e) => {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  e.preventDefault();
+
+  if (e.touches.length === 2) {
+    const p = getPinch(e.touches[0], e.touches[1]);
+    const dMidY = p.my - touch.midY, dMidX = p.mx - touch.midX;
+    if (Math.hypot(dMidX, dMidY) > 6 || Math.abs(p.dist - touch.pinchStartDist) > 10) touch.twoMoved = true;
+
+    if (Math.abs(p.dist - touch.pinchStartDist) > 14) {
+      const vr = viewportWrap.getBoundingClientRect();
+      const oldZoom = zoom;
+      const newZoom = clamp(oldZoom * (p.dist / (touch.pinchDist || p.dist)), 1.0, 4.0);
+      const ax = p.mx - vr.left, ay = p.my - vr.top;
+      panX = ax - (ax - panX) * (newZoom / oldZoom) + dMidX;
+      panY = ay - (ay - panY) * (newZoom / oldZoom) + dMidY;
+      zoom = newZoom;
+      applyTransform();
+    } else {
+      scrollRem += dMidY * 5;
+      const units = Math.trunc(scrollRem);
+      if (Math.abs(units) >= 30) { scrollRem -= units; wsSend({ action: 'scroll', amount: units }); }
+    }
+
+    touch.pinchDist = p.dist; touch.midX = p.mx; touch.midY = p.my;
+    return;
+  }
+
+  if (touch.twoFinger) return;
+  const t = e.touches[0];
+  const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  touch.x = t.clientX; touch.y = t.clientY;
+  touch.dist += Math.abs(dx) + Math.abs(dy);
+  if (touch.dist > 6) { touch.moved = true; if (!touch.isDown) clearTimeout(touch.longTimer); }
+
+  if (inputMode === 'touch') {
+    if (dragLock) {
+      const pt = clientToNorm(t.clientX, t.clientY);
+      if (pt) {
+        lastLocalCursorAt = Date.now();
+        wsSend({ action: 'move_absolute', nx: pt.nx, ny: pt.ny });
+        lastCx = pt.nx * (pcW - 1); lastCy = pt.ny * (pcH - 1); cursorPosKnown = true;
+        placeCursor(lastCx, lastCy);
+      }
+    } else if (zoom > 1.02) { panX += dx; panY += dy; applyTransform(); }
+    else {
+      const pt = clientToNorm(t.clientX, t.clientY);
+      if (pt) {
+        lastLocalCursorAt = Date.now();
+        wsSend({ action: 'move_absolute', nx: pt.nx, ny: pt.ny });
+        lastCx = pt.nx * (pcW - 1); lastCy = pt.ny * (pcH - 1); cursorPosKnown = true;
+        placeCursor(lastCx, lastCy);
+      }
+    }
+    return;
+  }
+
+  const s = videoScale();
+  if (!s) return;
+  const stepDist = Math.hypot(dx, dy);
+  const gain = stepDist < 3 ? 0.85 : stepDist > 16 ? 1.65 : 1.15;
+  const moveX = dx * s.sx * gain, moveY = dy * s.sy * gain;
+  pendingDX += moveX; pendingDY += moveY;
+
+  if (pcW && pcH) {
+    lastLocalCursorAt = Date.now();
+    lastCx = clamp(lastCx + moveX, 0, pcW - 1); lastCy = clamp(lastCy + moveY, 0, pcH - 1);
+    cursorPosKnown = true;
+    placeCursor(lastCx, lastCy);
+  }
+}, { passive: false });
+
+function endTouch(e) {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  e.preventDefault();
+  clearTimeout(touch.longTimer);
+
+  if (touch.twoFinger) {
+    if (e.touches.length === 0) {
+      if (!touch.twoMoved && (Date.now() - touch.twoStartTime) < 280) wsSend({ action: 'right_click' });
+      touch.twoFinger = false; touch.active = false;
+    }
+    return;
+  }
+
+  touch.active = false;
+  const sdx = Math.trunc(pendingDX), sdy = Math.trunc(pendingDY);
+  if (sdx || sdy) { pendingDX -= sdx; pendingDY -= sdy; lastLocalCursorAt = Date.now(); wsSend({ action: 'move_relative', dx: sdx, dy: sdy }); }
+
+  if (touch.isDown) { touch.isDown = false; wsSend({ action: 'mouse_up' }); updateHudBadge(); return; }
+
+  if (!touch.moved) {
+    const now = Date.now();
+    const isDbl = (now - lastTapTime < 280) && Math.hypot(touch.startX - lastTapX, touch.startY - lastTapY) < 32;
+    if (inputMode === 'touch') {
+      const pt = clientToNorm(touch.startX, touch.startY);
+      if (pt) {
+        lastCx = pt.nx * (pcW - 1); lastCy = pt.ny * (pcH - 1); cursorPosKnown = true;
+        placeCursor(lastCx, lastCy);
+        if (isDbl) { wsSend({ action: 'dblclick_at', nx: pt.nx, ny: pt.ny }); lastTapTime = 0; }
+        else { wsSend({ action: 'click_at', nx: pt.nx, ny: pt.ny }); lastTapTime = now; lastTapX = touch.startX; lastTapY = touch.startY; }
+      }
+    } else {
+      if (isDbl) { wsSend({ action: 'doubleclick' }); lastTapTime = 0; }
+      else { wsSend({ action: 'click' }); lastTapTime = now; lastTapX = touch.startX; lastTapY = touch.startY; }
+    }
+    releaseArmedMods();
+  }
+}
+
+stage.addEventListener('touchend', (e) => { lastStageTouchAt = Date.now(); endTouch(e); }, { passive: false });
+stage.addEventListener('touchcancel', () => {
+  lastStageTouchAt = Date.now();
+  clearTimeout(touch.longTimer);
+  touch.active = false;
+  if (touch.isDown) { touch.isDown = false; wsSend({ action: 'mouse_up' }); updateHudBadge(); }
+}, { passive: false });
+
+let lastStageTouchAt = 0, pointerInsideStage = false, lastPcMoveAt = 0, pcMouseDown = false;
+
+stage.addEventListener('mouseenter', () => { pointerInsideStage = true; });
+stage.addEventListener('mouseleave', () => {
+  pointerInsideStage = false;
+  if (pcMouseDown) { pcMouseDown = false; wsSend({ action: 'mouse_up' }); }
+});
+
+stage.addEventListener('mousemove', (e) => {
+  if (currentMode !== 'screen' || !isStreaming || Date.now() - lastStageTouchAt < 700) return;
+  const now = performance.now();
+  if (now - lastPcMoveAt < 25) return;
+  lastPcMoveAt = now;
+  const pt = clientToNorm(e.clientX, e.clientY);
+  if (!pt) return;
+  lastLocalCursorAt = Date.now();
+  wsSend({ action: 'move_absolute', nx: pt.nx, ny: pt.ny });
+  if (pcW && pcH) {
+    lastCx = pt.nx * (pcW - 1); lastCy = pt.ny * (pcH - 1); cursorPosKnown = true;
+    placeCursor(lastCx, lastCy);
+  }
+});
+
+stage.addEventListener('mousedown', (e) => {
+  if (fullscreenCmdMode) setFullscreenCmdFocus(false);
+  if (currentMode !== 'screen' || !isStreaming || Date.now() - lastStageTouchAt < 700) return;
+  e.preventDefault();
+  const pt = clientToNorm(e.clientX, e.clientY);
+  if (!pt) return;
+  lastLocalCursorAt = Date.now();
+  wsSend({ action: 'move_absolute', nx: pt.nx, ny: pt.ny });
+  if (e.button === 0) { pcMouseDown = true; wsSend({ action: 'mouse_down' }); }
+  else if (e.button === 1) { wsSend({ action: 'middle_click' }); }
+  else if (e.button === 2) { wsSend({ action: 'right_click_at', nx: pt.nx, ny: pt.ny }); }
+});
+
+stage.addEventListener('mouseup', (e) => {
+  if (currentMode !== 'screen' || !isStreaming || Date.now() - lastStageTouchAt < 700) return;
+  if (e.button === 0 && pcMouseDown) {
+    pcMouseDown = false;
+    wsSend({ action: 'mouse_up' });
+    releaseArmedMods();
+  }
+});
+
+stage.addEventListener('dblclick', (e) => {
+  if (currentMode !== 'screen' || !isStreaming || Date.now() - lastStageTouchAt < 700) return;
+  e.preventDefault();
+  const pt = clientToNorm(e.clientX, e.clientY);
+  if (pt) wsSend({ action: 'dblclick_at', nx: pt.nx, ny: pt.ny });
+});
+
+stage.addEventListener('contextmenu', (e) => {
+  if (currentMode === 'screen' && isStreaming) e.preventDefault();
+});
+
+stage.addEventListener('wheel', (e) => {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+  const amount = clamp(Math.trunc(-dy * 1.5), -600, 600);
+  if (amount) wsSend({ action: 'scroll', amount });
+}, { passive: false });
+
+const PHYS_KEY_MAP = {
+  Control: 'ctrl', Shift: 'shift', Alt: 'alt', Meta: 'win',
+  Escape: 'esc', Enter: 'enter', Backspace: 'backspace', Tab: 'tab', Delete: 'delete',
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  Home: 'home', End: 'end', PageUp: 'pageup', PageDown: 'pagedown', Insert: 'insert',
+  ' ': 'space', PrintScreen: 'printscreen'
+};
+
+document.addEventListener('keydown', (e) => {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  if (!pointerInsideStage && !viewer.classList.contains('fullscreen')) return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+  const mapped = PHYS_KEY_MAP[e.key] || (/^F\d{1,2}$/.test(e.key) ? e.key.toLowerCase() : null);
+  if (mapped === 'ctrl' || mapped === 'shift' || mapped === 'alt' || mapped === 'win') {
+    e.preventDefault();
+    if (!e.repeat) wsSend({ action: 'key_down', key: mapped });
+    return;
+  }
+  if (e.ctrlKey || e.altKey || e.metaKey) {
+    e.preventDefault();
+    const k = mapped || (e.key.length === 1 ? e.key.toLowerCase() : null);
+    if (k) wsSend({ action: 'key', key: k });
+    return;
+  }
+  if (mapped) {
+    e.preventDefault();
+    wsSend({ action: 'key', key: mapped });
+  } else if (e.key.length === 1) {
+    e.preventDefault();
+    wsSend({ action: 'type', text: e.key });
+  }
+});
+
+document.addEventListener('keyup', (e) => {
+  if (currentMode !== 'screen' || !isStreaming) return;
+  const mapped = PHYS_KEY_MAP[e.key];
+  if (mapped === 'ctrl' || mapped === 'shift' || mapped === 'alt' || mapped === 'win') {
+    wsSend({ action: 'key_up', key: mapped });
+  }
+});
+
+function bindHold(el, amount) {
+  let t = null;
+  const start = (e) => {
+    e.preventDefault();
+    wsSend({ action: 'scroll', amount });
+    t = setInterval(() => wsSend({ action: 'scroll', amount }), 75);
+  };
+  const stop = () => { if (t) { clearInterval(t); t = null; } };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', stop); el.addEventListener('touchcancel', stop);
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', stop); el.addEventListener('mouseleave', stop);
+}
+bindHold($('scrollUp'), 300);
+bindHold($('scrollDown'), -300);
+
+const KB_ROWS_NORMAL = [
+  [['`','~'],['1','!'],['2','@'],['3','#'],['4','$'],['5','%'],['6','^'],['7','&'],['8','*'],['9','('],['0',')'],['-','_'],['=','+'],['⌫','⌫','wide','backspace']],
+  [['q','Q'],['w','W'],['e','E'],['r','R'],['t','T'],['y','Y'],['u','U'],['i','I'],['o','O'],['p','P'],['[','{'],[']','}'],['\\','|']],
+  [['a','A'],['s','S'],['d','D'],['f','F'],['g','G'],['h','H'],['j','J'],['k','K'],['l','L'],[';',':'],["'",'"'],['Enter','Enter','wide','enter']],
+  [['⇧ Shift','⇧ Shift','mod','mod:shift'],['z','Z'],['x','X'],['c','C'],['v','V'],['b','B'],['n','N'],['m','M'],[',','<'],['.','>'],['/','?'],['↑','↑','','up']],
+  [['Ctrl','Ctrl','mod','mod:ctrl'],['Win','Win','mod','mod:win'],['Alt','Alt','mod','mod:alt'],['Space','Space','space','space'],['←','←','','left'],['↓','↓','','down'],['→','→','','right']]
+];
+const KB_FN_ROW = [
+  ['F1','f1'],['F2','f2'],['F3','f3'],['F4','f4'],['F5','f5'],['F6','f6'],
+  ['F7','f7'],['F8','f8'],['F9','f9'],['F10','f10'],['F11','f11'],['F12','f12'],
+  ['PrtSc','printscreen'],['⌫','backspace','wide']
+];
+const modButtonRefs = { ctrl: [], shift: [], alt: [], win: [] };
+let lastModTap = { ctrl: 0, shift: 0, alt: 0, win: 0 };
+
+function setModState(mod, state) {
+  const prev = modState[mod];
+  if (prev === state) return;
+  modState[mod] = state;
+  if (!fullscreenCmdMode || !fullscreenCmdFocus) {
+    if (prev === 0 && state > 0) wsSend({ action: 'key_down', key: mod });
+    if (prev > 0 && state === 0) wsSend({ action: 'key_up', key: mod });
+  }
+  syncModVisuals();
+}
+function releaseArmedMods() { for (const m of Object.keys(modState)) { if (modState[m] === 1) setModState(m, 0); } }
+function releaseAllMods() { for (const m of Object.keys(modState)) { if (modState[m] > 0) setModState(m, 0); } }
+function syncModVisuals() {
+  for (const m of Object.keys(modState)) {
+    const st = modState[m];
+    for (const el of modButtonRefs[m]) {
+      el.classList.remove('armed', 'locked', 'active', 'warn');
+      if (st === 1) el.classList.add('armed');
+      else if (st === 2) el.classList.add('locked');
+    }
+  }
+  updateShiftLabels();
+  updateHudBadge();
+}
+function bindModButton(el, mod) {
+  modButtonRefs[mod].push(el);
+  let startT = 0;
+  let startedOff = false;
+  let lastTouchAt = 0;
+  const down = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.type === 'touchstart') lastTouchAt = Date.now();
+    else if (Date.now() - lastTouchAt < 500) return;
+    startT = Date.now();
+    startedOff = modState[mod] === 0;
+    if (startedOff) setModState(mod, 1);
+  };
+  const up = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.type === 'touchend') lastTouchAt = Date.now();
+    else if (Date.now() - lastTouchAt < 500) return;
+    const heldMs = Date.now() - startT;
+    if (!startedOff) {
+      const now = Date.now();
+      if (modState[mod] === 1 && (now - lastModTap[mod] < 380)) setModState(mod, 2);
+      else setModState(mod, 0);
+      lastModTap[mod] = now;
+      return;
+    }
+    if (heldMs > 230) setModState(mod, 0);
+    else lastModTap[mod] = Date.now();
+  };
+  el.addEventListener('touchstart', down, { passive: false });
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', () => setModState(mod, 0));
+  el.addEventListener('mousedown', down);
+  el.addEventListener('mouseup', up);
+}
+function sendKeySmart(keyName, charNormal, charShifted) {
+  if (fullscreenCmdMode && fullscreenCmdFocus) {
+    const input = $('modalInput');
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    const insertText = text => {
+      input.setRangeText(text, start, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (!systemKeyboardActive) input.focus();
+    };
+    const hasSystemMod = modState.ctrl > 0 || modState.alt > 0 || modState.win > 0;
+    if (charNormal && !hasSystemMod) {
+      insertText(modState.shift > 0 ? (charShifted || charNormal) : charNormal);
+      releaseArmedMods();
+      return;
+    }
+    if (keyName === 'enter') {
+      submitModal();
+    } else if (keyName === 'backspace') {
+      if (start !== end) insertText('');
+      else if (start > 0) {
+        input.setRangeText('', start - 1, end, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!systemKeyboardActive) input.focus();
+      }
+    } else if (keyName === 'delete') {
+      if (start !== end) insertText('');
+      else if (start < input.value.length) {
+        input.setRangeText('', start, start + 1, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        if (!systemKeyboardActive) input.focus();
+      }
+    } else if (keyName === 'tab') {
+      insertText('\t');
+    } else if (keyName === 'space') {
+      insertText(' ');
+    } else if (keyName === 'left') {
+      input.setSelectionRange(Math.max(0, start - 1), Math.max(0, start - 1));
+      if (!systemKeyboardActive) input.focus();
+    } else if (keyName === 'right') {
+      input.setSelectionRange(Math.min(input.value.length, end + 1), Math.min(input.value.length, end + 1));
+      if (!systemKeyboardActive) input.focus();
+    } else if (keyName === 'home') {
+      input.setSelectionRange(0, 0);
+      if (!systemKeyboardActive) input.focus();
+    } else if (keyName === 'end') {
+      input.setSelectionRange(input.value.length, input.value.length);
+      if (!systemKeyboardActive) input.focus();
+    }
+    releaseArmedMods();
+    return;
+  }
+  const hasSystemMod = modState.ctrl > 0 || modState.alt > 0 || modState.win > 0;
+  if (hasSystemMod || !charNormal) { wsSend({ action: 'key', key: keyName }); }
+  else {
+    const ch = modState.shift > 0 ? (charShifted || charNormal) : charNormal;
+    if (modState.shift > 0 && charShifted) {
+      wsSend({ action: 'key_up', key: 'shift' });
+      wsSend({ action: 'type', text: ch });
+      if (modState.shift === 2) wsSend({ action: 'key_down', key: 'shift' });
+      else { modState.shift = 0; syncModVisuals(); }
+      return;
+    }
+    wsSend({ action: 'type', text: ch });
+  }
+  releaseArmedMods();
+}
+
+async function sendKeyboardUtility(action) {
+  if (!fullscreenCmdMode || !fullscreenCmdFocus) {
+    const hotkeys = {
+      cut: ['ctrl', 'x'],
+      copy: ['ctrl', 'c'],
+      paste: ['ctrl', 'v'],
+      undo: ['ctrl', 'z'],
+      'alt-tab': ['alt', 'tab'],
+    };
+    if (hotkeys[action]) wsSend({action: 'hotkey', keys: hotkeys[action]});
+    return;
+  }
+
+  const input = $('modalInput');
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const selected = input.value.slice(start, end);
+  if (action === 'cut' || action === 'copy') {
+    try {
+      await navigator.clipboard.writeText(selected);
+      if (action === 'cut') {
+        input.setRangeText('', start, end, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } catch (e) {}
+  } else if (action === 'paste') {
+    try {
+      const text = await navigator.clipboard.readText();
+      input.setRangeText(text, start, end, 'end');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    } catch (e) {}
+  } else if (action === 'undo') {
+    document.execCommand('undo');
+  }
+  input.focus();
+}
+function updateShiftLabels() {
+  const shifted = modState.shift > 0;
+  document.querySelectorAll('#kbRows .key[data-norm]').forEach(el => {
+    el.textContent = shifted ? el.dataset.shift : el.dataset.norm;
+  });
+}
+function renderKeyboard() {
+  const container = $('kbRows');
+  container.innerHTML = '';
+  modButtonRefs.ctrl = []; modButtonRefs.shift = []; modButtonRefs.alt = []; modButtonRefs.win = [];
+  if (fnMode) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'kb-row';
+    KB_FN_ROW.forEach(([label, keyId, cls]) => {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (cls ? ' ' + cls : '');
+      btn.textContent = label;
+      btn.addEventListener('click', (e) => { e.preventDefault(); sendKeySmart(keyId); });
+      rowEl.appendChild(btn);
+    });
+    container.appendChild(rowEl);
+  }
+  KB_ROWS_NORMAL.forEach((row, rIdx) => {
+    if (fnMode && rIdx === 0) return;
+    const rowEl = document.createElement('div');
+    rowEl.className = 'kb-row';
+    row.forEach(([norm, shifted, cls, code]) => {
+      const btn = document.createElement('button');
+      btn.className = 'key' + (cls ? ' ' + cls : '');
+      btn.textContent = norm;
+      if (code && code.startsWith('mod:')) { const mod = code.slice(4); bindModButton(btn, mod); }
+      else if (code) { btn.addEventListener('click', (e) => { e.preventDefault(); sendKeySmart(code); }); }
+      else {
+        btn.dataset.norm = norm;
+        btn.dataset.shift = shifted;
+        btn.addEventListener('click', (e) => { e.preventDefault(); sendKeySmart(norm.toLowerCase(), norm, shifted); });
+      }
+      rowEl.appendChild(btn);
+    });
+    container.appendChild(rowEl);
+  });
+  syncModVisuals();
+}
+function toggleFnRow() {
+  fnMode = !fnMode;
+  $('fnToggleBtn').classList.toggle('armed', fnMode);
+  renderKeyboard();
+}
+function toggleKeyboard() {
+  kbOpen = !kbOpen;
+  viewer.classList.toggle('kb-open', kbOpen);
+  $('kbOpenBtn').classList.toggle('active', kbOpen);
+  if (fullscreenCmdMode && kbOpen) {
+    systemKeyboardActive = false;
+    sysKb.blur();
+  }
+  if (fullscreenCmdMode) $('modalKeyboardBtn').textContent = kbOpen ? '📱 Normal' : '⌨ Custom';
+  if (kbOpen) renderKeyboard();
+  else $('sysKbInput').blur();
+  setTimeout(() => { if (cursorPosKnown) placeCursor(lastCx, lastCy); }, 100);
+}
+
+const sysKb = $('sysKbInput');
+const SENTINEL = '\u200B';
+let sysComposing = false;
+function openSysKeyboard() {
+  systemKeyboardActive = true;
+  if (fullscreenCmdMode) {
+    kbOpen = false;
+    viewer.classList.remove('kb-open');
+    $('modalKeyboardBtn').textContent = '⌨ Custom';
+    const host = document.fullscreenElement || document.body;
+    if (sysKb.parentElement !== host) host.appendChild(sysKb);
+  }
+  $('modalInput').blur();
+  sysKb.value = SENTINEL;
+  sysKb.focus();
+}
+function sendSystemText(text) {
+  if (fullscreenCmdMode && fullscreenCmdFocus) {
+    const input = $('modalInput');
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? start;
+    input.setRangeText(text, start, end, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  } else {
+    wsSend({ action: 'type', text });
+  }
+}
+function sendSystemKey(key) {
+  if (fullscreenCmdMode && fullscreenCmdFocus) sendKeySmart(key);
+  else wsSend({ action: 'key', key });
+}
+sysKb.addEventListener('compositionstart', () => { sysComposing = true; });
+sysKb.addEventListener('compositionend', (e) => {
+  sysComposing = false;
+  const txt = (e.data || sysKb.value).replace(/\u200B/g, '');
+  if (txt) sendSystemText(txt);
+  sysKb.value = SENTINEL;
+});
+sysKb.addEventListener('input', (e) => {
+  if (sysComposing || e.inputType === 'insertCompositionText') return;
+  if (e.inputType === 'deleteContentBackward') sendSystemKey('backspace');
+  else if (e.inputType === 'insertLineBreak') sendSystemKey('enter');
+  else {
+    const txt = (e.data || sysKb.value).replace(/\u200B/g, '');
+    if (txt) sendSystemText(txt);
+  }
+  sysKb.value = SENTINEL;
+});
+
+function flashFx() {
+  $('flash').classList.add('show');
+  setTimeout(() => $('flash').classList.remove('show'), 140);
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+async function takeSnapshot() {
+  flashFx();
+  if (currentMode === 'webcam') {
+    try {
+      const res = await api('/camera/snapshot');
+      if (!res.ok) throw new Error('fail');
+      downloadBlob(await res.blob(), 'PCSnap_' + Date.now() + '.jpg');
+      return;
+    } catch(e) { showInput("Error", "Snapshot failed - camera unavailable", () => {}); return; }
+  }
+  if (!isStreaming || !screenCanvas.width) { showInput("Error", "Start the screen stream first, then take the snapshot.", () => {}); return; }
+  screenCanvas.toBlob(b => { if (b) downloadBlob(b, 'PCSnap_' + Date.now() + '.jpg'); }, 'image/jpeg', 0.94);
+}
+
+function setRecordButtonsUI(recording) {
+  $('recordBtn').classList.toggle('recording', recording);
+  $('recordBtn').textContent = recording ? '⏹ STOP REC' : '⏺ RECORD';
+  const srb = $('streamRecBtn');
+  srb.classList.toggle('warn', recording);
+  srb.textContent = recording ? '⏹' : '⏺';
+}
+async function toggleRecord(){
+  if (cameraPreviewRecording || cameraPreviewRecordingStarting) {
+    showOutput("RECORDING BUSY", "Stop the camera recording before recording the screen feed.", null, {
+      prompt: 'REC>',
+      btn: 'CLOSE',
+      isTerm: true,
+      noFocus: true
+    });
+    return;
+  }
+  if (isRecording) return stopRecording();
+  if (!isStreaming) { await startView(); await sleep(1200); }
+  const wantAudio = currentMode === 'webcam' ? 'mic' : 'system';
+  if (!liveActive || audioSource !== wantAudio) { await startLiveMic(wantAudio); }
+  $('saveBtn').classList.remove('show');
+  $('streamSaveBtn').style.display = 'none';
+  try {
+    const srcEl = currentMode === 'screen' ? screenCanvas : photo;
+    const w = currentMode === 'screen' ? (screenCanvas.width || 1280) : (photo.naturalWidth || 480);
+    const h = currentMode === 'screen' ? (screenCanvas.height || 720) : (photo.naturalHeight || 360);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.style.position = 'fixed'; canvas.style.left = '-9999px';
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext('2d');
+    const videoStream = canvas.captureStream(30);
+    const vTrack = videoStream.getVideoTracks()[0];
+    let lastDraw = 0;
+    const drawFrame = (ts) => {
+      if (!isRecording && ts > 0 && drawInterval === 0) return;
+      if (ts - lastDraw >= 32) {
+        lastDraw = ts;
+        const ready = currentMode === 'screen' ? screenCanvas.width > 0 : (photo.complete && photo.naturalWidth > 0);
+        if (ready) {
+          ctx.drawImage(srcEl, 0, 0, canvas.width, canvas.height);
+          if (vTrack.requestFrame) vTrack.requestFrame();
+        }
+      }
+      drawInterval = requestAnimationFrame(drawFrame);
+    };
+    drawInterval = requestAnimationFrame(drawFrame);
+    const tracks = [...videoStream.getVideoTracks()];
+    if (recordMediaStream) tracks.push(...recordMediaStream.getAudioTracks());
+    const combined = new MediaStream(tracks);
+    const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+    const mime = candidates.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const recOpts = { videoBitsPerSecond: 6000000 };
+    if (mime) recOpts.mimeType = mime;
+    try { mediaRecorder = new MediaRecorder(combined, recOpts); }
+    catch (optErr) { mediaRecorder = new MediaRecorder(combined, mime ? { mimeType: mime } : undefined); }
+    recordedChunks = []; recStartTime = Date.now();
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      cancelAnimationFrame(drawInterval);
+      drawInterval = 0;
+      canvas.remove();
+      videoStream.getTracks().forEach(t => t.stop());
+      const duration = Date.now() - recStartTime;
+      const blob = new Blob(recordedChunks, { type: 'video/webm' });
+      ysFixWebmDuration(blob, duration, function(fixedBlob) {
+        const url = URL.createObjectURL(fixedBlob);
+        const fname = (currentMode === 'webcam' ? 'PCCam_Record_' : 'PCScreen_Record_') + Date.now() + '.webm';
+        $('saveBtn').href = url; $('saveBtn').download = fname; $('saveBtn').classList.add('show');
+        $('streamSaveBtn').href = url; $('streamSaveBtn').download = fname; $('streamSaveBtn').style.display = 'inline-flex';
+        setRecordButtonsUI(false);
+      });
+    };
+    mediaRecorder.start(500);
+    isRecording = true;
+    setRecordButtonsUI(true);
+  } catch(err) { console.error(err); showInput("Error", 'Recording error: ' + err.message, () => {}); }
+}
+function stopRecording(){ if (!isRecording) return; isRecording = false; mediaRecorder.stop(); }
+
+function updateAudioUI() {
+  $('srcSystemBtn').classList.toggle('active', audioSource === 'system');
+  $('srcMicBtn').classList.toggle('active', audioSource === 'mic');
+  const sb = $('streamSoundBtn');
+  const activePlaying = liveActive && !streamMuted;
+  sb.textContent = activePlaying ? '🔊' : '🔇';
+  sb.classList.toggle('active', activePlaying);
+  const lbl = $('liveMicLabel');
+  if (!liveActive) { lbl.textContent = audioSource === 'system' ? '🔊 LISTEN TO SYSTEM SOUND' : '🎧 LISTEN TO PC MIC'; }
+  else { lbl.textContent = audioSource === 'system' ? '🔊 STOP SYSTEM SOUND' : '🎧 STOP PC MIC'; }
+}
+function updateLiveGain() {
+  if (!liveGain || !liveCtx) return;
+  const muted = streamMuted || !pttMuted;
+  liveGain.gain.setValueAtTime(muted ? 0 : 1, liveCtx.currentTime);
+}
+async function setAudioSource(src) {
+  if (cameraPreviewRecording || cameraPreviewRecordingStarting) return;
+  if (audioSource === src) return;
+  audioSource = src;
+  streamMuted = false;
+  updateAudioUI();
+  if (liveActive) { await stopLiveMic(); await startLiveMic(src); }
+}
+async function toggleStreamSound() {
+  if (cameraPreviewRecording || cameraPreviewRecordingStarting) return;
+  if (!liveActive) {
+    streamMuted = false;
+    const want = currentMode === 'webcam' ? 'mic' : 'system';
+    await setAudioSource(want);
+    if (!liveActive) await startLiveMic(want);
+    return;
+  }
+  if (isRecording) { streamMuted = !streamMuted; updateLiveGain(); updateAudioUI(); return; }
+  await stopLiveMic();
+}
+async function toggleLiveMic(){
+  if (cameraPreviewRecording || cameraPreviewRecordingStarting) return;
+  liveActive ? stopLiveMic() : startLiveMic(audioSource);
+}
+
+async function startLiveMic(srcOverride, muted = false){
+  if (srcOverride) audioSource = srcOverride;
+  if (liveActive) await stopLiveMic();
+  const myAudioSession = ++audioSession;
+  liveActive = true;
+  streamMuted = muted;
+  $('liveMicLabel').textContent = audioSource === 'system' ? '🔊 CONNECTING SOUND...' : '🎧 CONNECTING MIC...';
+  $('streamSoundBtn').textContent = '⏳';
+  wsAudio = new WebSocket(wsURL('/ws/audio?source=' + encodeURIComponent(audioSource)));
+  wsAudio.binaryType = 'arraybuffer';
+  return await new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+    const timer = setTimeout(() => finish(false), 4000);
+    wsAudio.onmessage = async (event) => {
+      if (!liveActive || myAudioSession !== audioSession) { clearTimeout(timer); finish(false); return; }
+      if (typeof event.data === 'string') {
+        const info = JSON.parse(event.data);
+        if (info.error) {
+          clearTimeout(timer);
+          showInput("Error", audioSource === 'system' ? 'PC system audio unavailable' : 'PC microphone not found', () => {});
+          await stopLiveMic(); finish(false); return;
+        }
+        const rate = info.rate || 48000;
+        liveCtx = new AudioContext({ sampleRate: rate });
+        if (liveCtx.state === 'suspended') await liveCtx.resume();
+        liveGain = liveCtx.createGain();
+        liveGain.connect(liveCtx.destination);
+        updateLiveGain();
+        recordAudioCtx = new AudioContext({ sampleRate: rate });
+        recordAudioDest = recordAudioCtx.createMediaStreamDestination();
+        recordMediaStream = recordAudioDest.stream;
+        playhead = 0; recPlayhead = 0;
+        updateAudioUI(); clearTimeout(timer); finish(true); return;
+      }
+      if (event.data instanceof ArrayBuffer && liveCtx && event.data.byteLength > 0) { playChunk(event.data); }
+    };
+    wsAudio.onclose = () => {
+      clearTimeout(timer);
+      if (liveActive && myAudioSession === audioSession) stopLiveMic();
+      finish(false);
+    };
+  });
+}
+function playChunk(buf){
+  const samples = new Int16Array(buf);
+  const audioBuf = liveCtx.createBuffer(1, samples.length, liveCtx.sampleRate);
+  const ch = audioBuf.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) ch[i] = samples[i] / 32768;
+  const src = liveCtx.createBufferSource(); src.buffer = audioBuf;
+  const now = liveCtx.currentTime;
+  if (playhead < now + 0.01 || playhead > now + 0.65) playhead = now + 0.22;
+  src.connect(liveGain || liveCtx.destination); src.start(playhead); playhead += audioBuf.duration;
+  if ((isRecording || (cameraPreviewRecording && cameraPreviewRecordingMicActive)) && recordAudioCtx && recordAudioDest) {
+    const recBuf = recordAudioCtx.createBuffer(1, samples.length, recordAudioCtx.sampleRate);
+    const recCh = recBuf.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) recCh[i] = samples[i] / 32768;
+    const recSrc = recordAudioCtx.createBufferSource(); recSrc.buffer = recBuf;
+    const rNow = recordAudioCtx.currentTime;
+    if (recPlayhead < rNow + 0.02 || recPlayhead > rNow + 0.35) recPlayhead = rNow + 0.08;
+    recSrc.connect(recordAudioDest); recSrc.start(recPlayhead); recPlayhead += recBuf.duration;
+  }
+}
+async function stopLiveMic(){
+  audioSession++;
+  liveActive = false;
+  streamMuted = false;
+  if (wsAudio) { try { wsAudio.close(); } catch(e){} wsAudio = null; }
+  try { await api('/live/stop'); } catch(e){}
+  if (liveCtx) { try { liveCtx.close(); } catch(e){} liveCtx = null; }
+  liveGain = null;
+  if (recordAudioCtx) { try { recordAudioCtx.close(); } catch(e){} recordAudioCtx = null; }
+  updateAudioUI();
+}
+
+let pttCtx = null, pttStream = null, pttMuted = true, sendQueue = [];
+const pttBtn = $('pttBtn');
+async function pttStartMic(){
+  try {
+    pttStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    pttCtx = new AudioContext({ sampleRate: 16000 });
+    if (pttCtx.state === 'suspended') await pttCtx.resume();
+    const src = pttCtx.createMediaStreamSource(pttStream);
+    const processor = pttCtx.createScriptProcessor(4096, 1, 1);
+    processor.onaudioprocess = e => {
+      if (pttMuted) return;
+      const f = e.inputBuffer.getChannelData(0); const buf = new Int16Array(f.length);
+      for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); buf[i] = s < 0 ? s * 32768 : s * 32767; }
+      sendQueue.push(buf); if (sendQueue.length > 5) sendQueue.shift();
+    };
+    src.connect(processor);
+    const silent = pttCtx.createGain(); silent.gain.value = 0;
+    processor.connect(silent); silent.connect(pttCtx.destination);
+    sendLoop();
+    return true;
+  } catch(err) { return false; }
+}
+async function sendLoop(){
+  while (pttCtx !== null) {
+    if (sendQueue.length > 0 && !pttMuted) {
+      const buf = sendQueue.shift();
+      try { await api('/ptt/audio?rate=' + pttCtx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf.buffer }); } catch(e){}
+    } else { await sleep(50); }
+  }
+}
+function stopPttMic(){
+  pttMuted = true; sendQueue = [];
+  updateLiveGain();
+  pttBtn.classList.remove('talking');
+  pttBtn.textContent = '🎤 HOLD TO TALK';
+  if (pttStream) { pttStream.getTracks().forEach(t => t.stop()); pttStream = null; }
+  if (pttCtx) { pttCtx.close(); pttCtx = null; }
+}
+async function pttDown(){ if (!pttCtx) { if (!(await pttStartMic().catch(()=>false))) { showInput("Error", 'Mic permission needed', () => {}); return; } } pttMuted = false; updateLiveGain(); pttBtn.classList.add('talking'); pttBtn.textContent = '🔴 TRANSMITTING'; }
+function pttUp(){ pttMuted = true; sendQueue = []; updateLiveGain(); pttBtn.classList.remove('talking'); pttBtn.textContent = '🎤 HOLD TO TALK'; }
+pttBtn.addEventListener('touchstart', e => { e.preventDefault(); pttDown(); });
+pttBtn.addEventListener('touchend', e => { e.preventDefault(); pttUp(); });
+pttBtn.addEventListener('mousedown', pttDown);
+pttBtn.addEventListener('mouseup', pttUp);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopPttMic(); });
+window.addEventListener('pagehide', stopPttMic);
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# Secrets & per-PC local state (never commit)
+config.json
+devices.json
+device_id.txt
+data.bin
+cert.pem
+key.pem
+google-services.json
+**/google-services.json
+release.jks
+*.jks
+*.keystore
+keystore.properties
+local.properties
+
+# Logs & runtime outputs
+*.log
+*.log.*
+tunnel_log.txt
+pcremote_log.txt
+proxy_debug.log*
+error.txt
+config.yml
+
+# Python & PyInstaller artifacts
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+PCRemote_Package/
+*.spec.bak
+cloudflared.exe
+collab.md
+.vscode/
+
+# Android Gradle build artifacts
+android/.gradle/
+android/build/
+android/**/build/
+android/.idea/
+android/*.iml
