@@ -11,6 +11,7 @@ google-services.json
 release.jks
 *.jks
 *.keystore
+!android/app/debug.keystore
 keystore.properties
 local.properties
 
