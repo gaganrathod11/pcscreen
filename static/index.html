@@ -241,53 +241,6 @@
     padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
   }
   #customModal.show{display:flex;}
-  #devicesModal{
-    display:none;position:fixed;inset:0;z-index:2147483647;
-    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
-    justify-content:center;align-items:center;
-    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
-  }
-  #devicesModal.show{display:flex;}
-  .devices-box{
-    position:relative;overflow:hidden;width:100%;max-width:620px;max-height:92dvh;
-    display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
-    box-shadow:0 0 36px rgba(34,197,94,.28),0 0 0 1px rgba(52,211,153,.15) inset;
-  }
-  .devices-box::after{
-    content:'';position:absolute;inset:0;pointer-events:none;
-    background:repeating-linear-gradient(0deg,rgba(34,197,94,.025) 0 1px,transparent 1px 3px);
-  }
-  .devices-header{
-    position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;
-    padding:9px 12px;border-bottom:1px solid rgba(34,197,94,.3);
-    background:linear-gradient(90deg,rgba(34,197,94,.12),rgba(16,185,129,.04));
-  }
-  .devices-title{display:flex;align-items:center;gap:8px;color:#4ade80;font-size:11px;font-weight:700;letter-spacing:1.4px;}
-  .devices-body{position:relative;z-index:1;overflow-y:auto;padding:14px;color:#86efac;}
-  .devices-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
-  .devices-field{display:flex;flex-direction:column;gap:5px;color:#86efac;font-size:11px;font-weight:700;}
-  .devices-field input{
-    width:100%;height:40px;padding:0 10px;background:rgba(0,0,0,.45);
-    border:1px solid rgba(34,197,94,.28);border-radius:6px;color:#ecfdf5;font-size:14px;outline:none;
-  }
-  .devices-field input:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16);}
-  .device-add-btn{
-    grid-column:1/-1;min-height:40px;border:1px solid #22c55e;border-radius:6px;
-    background:rgba(34,197,94,.16);color:#4ade80;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;
-  }
-  .device-add-btn:disabled{opacity:.55;cursor:wait;}
-  #deviceStatus{min-height:18px;margin:2px 0 8px;color:#74887e;font-size:11px;}
-  #deviceStatus.error{color:#f87171;}
-  #deviceList{display:flex;flex-direction:column;gap:7px;}
-  .device-card{
-    display:flex;flex-direction:column;gap:4px;width:100%;padding:10px 12px;text-align:left;
-    border:1px solid rgba(52,211,153,.28);border-radius:7px;background:rgba(52,211,153,.07);
-    color:#86efac;cursor:pointer;
-  }
-  .device-card:hover,.device-card:focus-visible{border-color:#34d399;background:rgba(52,211,153,.15);outline:none;}
-  .device-card-name{font-size:12px;font-weight:700;color:#4ade80;}
-  .device-card-ip{font-size:11px;color:#67e8f9;}
-  .devices-empty{padding:10px 2px;color:#74887e;font-size:11px;}
   #aiCmdModal{
     display:none;position:fixed;inset:0;z-index:2147483647;
     background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
@@ -295,6 +248,98 @@
     padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
   }
   #aiCmdModal.show{display:flex;}
+  #networksModal{
+    display:none;position:fixed;inset:0;z-index:2147483647;
+    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
+    justify-content:center;align-items:center;
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  }
+  #networksModal.show{display:flex;}
+  .net-box{
+    position:relative;overflow:hidden;width:100%;max-width:740px;height:min(86dvh,620px);max-height:92dvh;
+    display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
+    box-shadow:0 0 36px rgba(34,197,94,.28),0 0 0 1px rgba(52,211,153,.15) inset;
+    font-family:ui-monospace,'Cascadia Code','JetBrains Mono',Consolas,Menlo,monospace;
+  }
+  .net-box::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(34,197,94,.025) 0 1px,transparent 1px 3px);
+  }
+  .net-tabs{
+    position:relative;z-index:2;display:flex;gap:6px;padding:8px 12px;
+    border-bottom:1px solid rgba(34,197,94,.25);background:rgba(0,0,0,.35);
+  }
+  .net-tab{
+    flex:1;min-height:34px;border:1px solid rgba(34,197,94,.3);border-radius:6px;
+    background:rgba(0,0,0,.45);color:#74887e;font-size:11px;font-weight:700;letter-spacing:1px;
+    cursor:pointer;font-family:inherit;touch-action:manipulation;
+  }
+  .net-tab.active{border-color:#22c55e;background:rgba(34,197,94,.18);color:#4ade80;}
+  .net-status{
+    position:relative;z-index:2;padding:7px 12px;font-size:11px;color:#86efac;
+    border-bottom:1px dashed rgba(34,197,94,.2);background:rgba(1,4,2,.75);
+  }
+  .net-status.error{color:#f87171;}
+  .net-body{
+    position:relative;z-index:2;flex:1;min-height:120px;overflow-y:auto;padding:10px 12px;
+    display:flex;flex-direction:column;gap:8px;
+  }
+  .net-device-row{
+    display:flex;flex-direction:column;gap:5px;padding:10px 12px;border-radius:7px;
+    border:1px solid rgba(52,211,153,.24);background:rgba(52,211,153,.05);color:#86efac;
+  }
+  .net-device-row.clickable{cursor:pointer;border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.08);}
+  .net-device-row.clickable:hover{border-color:#4ade80;background:rgba(34,197,94,.16);}
+  .net-row-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+  .net-row-ip{font-size:13px;font-weight:700;color:#ecfdf5;}
+  .net-row-host{font-size:11px;color:#67e8f9;}
+  .net-row-meta{font-size:11px;color:#74887e;display:flex;gap:10px;flex-wrap:wrap;}
+  .net-tags{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+  .net-tag{
+    font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:.4px;
+    border:1px solid rgba(148,163,184,.35);color:#cbd5e1;background:rgba(15,23,42,.45);
+  }
+  .net-tag.gw{border-color:#fbbf24;color:#fde68a;background:rgba(251,191,36,.15);}
+  .net-tag.web{border-color:#22c55e;color:#4ade80;background:rgba(34,197,94,.18);}
+  .net-tag.ping{border-color:#38bdf8;color:#7dd3fc;background:rgba(56,189,248,.14);}
+  .net-tag.self{border-color:#a78bfa;color:#ddd6fe;background:rgba(167,139,250,.14);}
+  .net-empty{padding:10px 2px;color:#74887e;font-size:11px;}
+  .net-row-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;}
+  .net-row-actions{display:flex;align-items:center;gap:6px;flex:none;}
+  .net-row-custom{font-size:12px;font-weight:700;color:#4ade80;}
+  .net-name-btn{
+    padding:3px 8px;border:1px solid rgba(56,189,248,.45);border-radius:4px;
+    background:rgba(56,189,248,.12);color:#7dd3fc;font-size:10px;font-weight:700;
+    cursor:pointer;font-family:inherit;letter-spacing:.4px;touch-action:manipulation;
+  }
+  .net-name-btn:hover{border-color:#7dd3fc;background:rgba(56,189,248,.22);}
+  .net-rename-bar{
+    display:flex;gap:6px;align-items:center;margin-top:4px;padding-top:6px;
+    border-top:1px dashed rgba(34,197,94,.25);
+  }
+  .net-rename-input{
+    flex:1;min-width:0;height:32px;padding:0 9px;background:rgba(0,0,0,.6);
+    border:1px solid rgba(34,197,94,.45);border-radius:5px;color:#ecfdf5;font-size:12px;
+    font-family:inherit;outline:none;
+  }
+  .net-rename-input:focus{border-color:#4ade80;}
+  .net-rename-save{
+    height:32px;padding:0 10px;border:1px solid #22c55e;border-radius:5px;
+    background:rgba(34,197,94,.2);color:#4ade80;font-size:11px;font-weight:700;
+    cursor:pointer;font-family:inherit;
+  }
+  .net-rename-cancel{
+    height:32px;padding:0 9px;border:1px solid rgba(148,163,184,.35);border-radius:5px;
+    background:rgba(15,23,42,.55);color:#cbd5e1;font-size:11px;font-weight:700;
+    cursor:pointer;font-family:inherit;
+  }
+  .net-wifi-grid{display:flex;flex-direction:column;gap:6px;}
+  .net-wifi-row{
+    display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border-radius:6px;
+    border:1px solid rgba(34,197,94,.22);background:rgba(0,0,0,.35);font-size:12px;
+  }
+  .net-wifi-k{color:#74887e;font-weight:700;}
+  .net-wifi-v{color:#ecfdf5;text-align:right;word-break:break-all;}
   .ai-cmd-box{
     position:relative;overflow:hidden;width:100%;max-width:720px;height:min(82dvh,560px);max-height:92dvh;
     display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
@@ -539,32 +584,6 @@
   </div>
 </div>
 
-<div id="devicesModal" role="dialog" aria-modal="true" aria-labelledby="devicesTitle" onclick="if(event.target===this) closeDevices()">
-  <div class="devices-box">
-    <div class="devices-header">
-      <div class="devices-title">
-        <span class="term-dots"><i></i><i></i><i></i></span>
-        <span id="devicesTitle">NETWORK DEVICES</span>
-      </div>
-      <button class="modal-close" type="button" aria-label="Close devices" onclick="closeDevices()">✕</button>
-    </div>
-    <div class="devices-body">
-      <form class="devices-form" onsubmit="submitDevice(event)">
-        <label class="devices-field">Device Name
-          <input id="deviceName" type="text" maxlength="64" placeholder="Camera 1" autocomplete="off" required>
-        </label>
-        <label class="devices-field">IP Address
-          <input id="deviceIp" type="text" inputmode="decimal" placeholder="192.168.1.100" autocomplete="off" required>
-        </label>
-        <button class="device-add-btn" id="addDeviceBtn" type="submit">＋ ADD DEVICE</button>
-      </form>
-      <div id="deviceStatus" aria-live="polite"></div>
-      <button class="device-add-btn" type="button" onclick="downloadProxyDiagnostics()">⬇ DOWNLOAD PROXY LOG</button>
-      <div id="deviceList"></div>
-    </div>
-  </div>
-</div>
-
 <div id="aiCmdModal" role="dialog" aria-modal="true" aria-labelledby="aiCmdTitle" onclick="if(event.target===this) closeAiCmd()">
   <div class="ai-cmd-box">
     <div class="ai-cmd-header">
@@ -582,6 +601,27 @@
       <input type="text" id="aiCmdInput" placeholder="Describe what you want to do..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <button class="ai-cmd-submit" id="aiCmdSubmitBtn" type="submit">GENERATE &amp; RUN</button>
     </form>
+  </div>
+</div>
+
+<div id="networksModal" role="dialog" aria-modal="true" aria-labelledby="networksTitle" onclick="if(event.target===this) closeNetworks()">
+  <div class="net-box">
+    <div class="ai-cmd-header">
+      <div class="modal-title-wrap">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span class="ai-cmd-title" id="networksTitle">NETWORKS // LAN &amp; WI-FI</span>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex:none;">
+        <button class="ai-cmd-clear" id="networksRefreshBtn" type="button" onclick="refreshActiveNetworkTab()">SCAN</button>
+        <button class="modal-close" type="button" aria-label="Close networks" onclick="closeNetworks()">✕</button>
+      </div>
+    </div>
+    <div class="net-tabs">
+      <button class="net-tab active" id="netTabLan" type="button" onclick="switchNetworkTab('lan')">LAN SCAN</button>
+      <button class="net-tab" id="netTabWifi" type="button" onclick="switchNetworkTab('wifi')">WI-FI INFO</button>
+    </div>
+    <div class="net-status" id="networksStatus">Ready.</div>
+    <div class="net-body" id="networksBody"></div>
   </div>
 </div>
 
@@ -658,7 +698,7 @@
               <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
               <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
               <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
-              <button class="tbtn accent" onclick="openDevices()">🌐 DEVICES</button>
+              <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
               <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
               <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
               <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -716,7 +756,7 @@
       <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
       <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
       <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
-      <button class="tbtn accent" onclick="openDevices()">🌐 DEVICES</button>
+      <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
       <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
       <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
       <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -766,13 +806,13 @@ function mountModal() {
   const host = document.fullscreenElement || document.body;
   if (modal && modal.parentElement !== host) host.appendChild(modal);
 }
-function mountDevicesModal() {
-  const modal = $('devicesModal');
+function mountAiCmdModal() {
+  const modal = $('aiCmdModal');
   const host = document.fullscreenElement || document.body;
   if (modal && modal.parentElement !== host) host.appendChild(modal);
 }
-function mountAiCmdModal() {
-  const modal = $('aiCmdModal');
+function mountNetworksModal() {
+  const modal = $('networksModal');
   const host = document.fullscreenElement || document.body;
   if (modal && modal.parentElement !== host) host.appendChild(modal);
 }
@@ -1045,7 +1085,7 @@ $('modalInput').addEventListener('input', () => {
 });
 document.addEventListener('fullscreenchange', () => {
   if ($('customModal').classList.contains('show')) mountModal();
-  if ($('devicesModal').classList.contains('show')) mountDevicesModal();
+  if ($('networksModal').classList.contains('show')) mountNetworksModal();
   if ($('aiCmdModal').classList.contains('show')) mountAiCmdModal();
 });
 
@@ -1071,7 +1111,7 @@ const vcur = $('vcur');
 
 let wsVideo = null, wsControl = null, wsAudio = null;
 const controlQueue = [];
-const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on']);
+const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on', 'lan_scan', 'wifi_info', 'ping_host', 'port_check', 'http_probe', 'rename_device']);
 try { localStorage.removeItem(['pcscreen', 'jar' + 'vis', 'memory', 'v1'].join('_')); } catch (e) {}
 let wsCameraPreview = null, cameraPreviewOpen = false, cameraPreviewStarting = false;
 let cameraPreviewFrameUrl = null;
@@ -1629,6 +1669,7 @@ function askPin(mode) {
     if (pin === "9999") {
       if (mode === 'terminal') openTerminal();
       if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
+      if (mode === 'networks') { closeModal(); openNetworks(); }
       if (mode === 'files') openFiles();
       if (mode === 'processes') openProcesses();
       if (mode === 'update') openUpdatePicker();
@@ -1641,31 +1682,360 @@ function askPin(mode) {
     }
   }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Enter security PIN'});
 }
-function openDevices() {
-  showInput("AUTH // SECURITY PIN", "", (pin) => {
-    if (pin === "9999") {
-      closeModal();
-      openDevicesManager();
+let activeNetworkTab = 'lan';
+let networkScanBusy = false;
+let lastNetworkScan = null;
+let lastWifiInfo = null;
+let renamingNetworkIp = '';
+
+function openNetworks() {
+  renamingNetworkIp = '';
+  mountNetworksModal();
+  $('networksModal').classList.add('show');
+  switchNetworkTab('lan', true);
+}
+function closeNetworks() {
+  renamingNetworkIp = '';
+  $('networksModal').classList.remove('show');
+}
+function switchNetworkTab(tab, triggerScan) {
+  activeNetworkTab = tab === 'wifi' ? 'wifi' : 'lan';
+  $('netTabLan').classList.toggle('active', activeNetworkTab === 'lan');
+  $('netTabWifi').classList.toggle('active', activeNetworkTab === 'wifi');
+  $('networksRefreshBtn').textContent = activeNetworkTab === 'lan' ? 'SCAN' : 'REFRESH';
+  if (activeNetworkTab === 'lan') {
+    if (lastNetworkScan && !triggerScan) {
+      renderNetworkScanDevices(lastNetworkScan);
     } else {
-      showOutput("ACCESS DENIED", "Wrong PIN. Enter the correct PIN to continue.", () => openDevices(), {
-        prompt: 'PIN>',
-        btn: 'RETRY',
-        placeholder: 'Enter security PIN'
-      });
+      startLanScan();
     }
-  }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Enter security PIN'});
+  } else {
+    if (lastWifiInfo && !triggerScan) {
+      renderWifiInfo(lastWifiInfo);
+    } else {
+      loadWifiInfo();
+    }
+  }
 }
-async function openDevicesManager() {
-  mountDevicesModal();
-  $('deviceName').value = '';
-  $('deviceIp').value = '';
-  $('devicesModal').classList.add('show');
-  $('deviceStatus').classList.remove('error');
-  $('deviceStatus').textContent = 'LOADING SAVED DEVICES...';
-  await refreshDevices();
+function refreshActiveNetworkTab() {
+  if (activeNetworkTab === 'lan') startLanScan();
+  else loadWifiInfo();
 }
-function closeDevices() {
-  $('devicesModal').classList.remove('show');
+function startLanScan() {
+  if (networkScanBusy) return;
+  networkScanBusy = true;
+  $('networksRefreshBtn').disabled = true;
+  $('networksStatus').classList.remove('error');
+  $('networksStatus').textContent = 'Scanning subnet...';
+  $('networksBody').replaceChildren();
+  const loading = document.createElement('div');
+  loading.className = 'net-empty';
+  loading.textContent = 'Scanning local network devices and ports...';
+  $('networksBody').appendChild(loading);
+  wsSend({ action: 'lan_scan', pin: '9999' });
+}
+function loadWifiInfo() {
+  $('networksRefreshBtn').disabled = true;
+  $('networksStatus').classList.remove('error');
+  $('networksStatus').textContent = 'Reading Wi-Fi interface info...';
+  wsSend({ action: 'wifi_info', pin: '9999' });
+}
+function handleNetworkScanProgress(prog) {
+  if (activeNetworkTab !== 'lan') return;
+  $('networksStatus').classList.remove('error');
+  $('networksStatus').textContent = prog && prog.message ? prog.message : 'Scanning subnet...';
+}
+function handleNetworkScanResult(res) {
+  networkScanBusy = false;
+  $('networksRefreshBtn').disabled = false;
+  if (!res || res.error) {
+    $('networksStatus').classList.add('error');
+    $('networksStatus').textContent = `SCAN ERROR: ${(res && res.error) || 'Failed'}`;
+    return;
+  }
+  lastNetworkScan = res;
+  if (activeNetworkTab === 'lan') {
+    renderNetworkScanDevices(res);
+  }
+}
+function handleWifiInfoResult(info) {
+  $('networksRefreshBtn').disabled = false;
+  if (!info || info.error) {
+    $('networksStatus').classList.add('error');
+    $('networksStatus').textContent = `WI-FI ERROR: ${(info && info.error) || 'Failed'}`;
+    return;
+  }
+  lastWifiInfo = info;
+  if (activeNetworkTab === 'wifi') {
+    renderWifiInfo(info);
+  }
+}
+function renderNetworkScanDevices(res) {
+  const statusEl = $('networksStatus');
+  const body = $('networksBody');
+  const devices = Array.isArray(res.devices) ? res.devices : [];
+  statusEl.classList.remove('error');
+  statusEl.textContent = `SUBNET ${res.subnet || '?'} • ${devices.length} DEVICE${devices.length === 1 ? '' : 'S'} FOUND (${res.elapsed_sec || 0}s)`;
+  body.replaceChildren();
+  if (!devices.length) {
+    const empty = document.createElement('div');
+    empty.className = 'net-empty';
+    empty.textContent = 'NO DEVICES DISCOVERED ON SUBNET';
+    body.appendChild(empty);
+    return;
+  }
+  devices.forEach(dev => {
+    const row = document.createElement('div');
+    row.className = 'net-device-row' + (dev.web_available ? ' clickable' : '');
+    if (dev.web_available) {
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.onclick = () => {
+        if (renamingNetworkIp === dev.ip) return;
+        openNetworkDeviceWeb(dev);
+      };
+      row.onkeydown = (e) => {
+        if (renamingNetworkIp === dev.ip) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openNetworkDeviceWeb(dev); }
+      };
+    }
+
+    const top = document.createElement('div');
+    top.className = 'net-row-top';
+    const left = document.createElement('div');
+    left.className = 'net-row-left';
+    const ipEl = document.createElement('span');
+    ipEl.className = 'net-row-ip';
+    ipEl.textContent = dev.ip;
+    left.appendChild(ipEl);
+    if (dev.custom_name) {
+      const customEl = document.createElement('span');
+      customEl.className = 'net-row-custom';
+      customEl.textContent = dev.custom_name;
+      left.appendChild(customEl);
+    } else if (dev.hostname || dev.web_title) {
+      const hostEl = document.createElement('span');
+      hostEl.className = 'net-row-host';
+      hostEl.textContent = dev.hostname || dev.web_title;
+      left.appendChild(hostEl);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'net-row-actions';
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'net-name-btn';
+    renameBtn.textContent = dev.custom_name ? '✎ RENAME' : '✎ NAME';
+    renameBtn.onclick = (e) => {
+      e.stopPropagation();
+      startRenameNetworkDevice(dev.ip);
+    };
+    renameBtn.onkeydown = (e) => e.stopPropagation();
+    actions.appendChild(renameBtn);
+    top.append(left, actions);
+
+    const meta = document.createElement('div');
+    meta.className = 'net-row-meta';
+    const macEl = document.createElement('span');
+    macEl.textContent = dev.mac ? `MAC ${dev.mac}` : 'MAC --';
+    meta.appendChild(macEl);
+    if (dev.custom_name && dev.hostname) {
+      const hostMeta = document.createElement('span');
+      hostMeta.textContent = dev.hostname;
+      meta.appendChild(hostMeta);
+    }
+    if (dev.web_title && (dev.custom_name || dev.hostname)) {
+      const titleEl = document.createElement('span');
+      titleEl.textContent = dev.web_title;
+      meta.appendChild(titleEl);
+    }
+    if (Array.isArray(dev.open_ports) && dev.open_ports.length) {
+      const portsEl = document.createElement('span');
+      portsEl.textContent = `PORTS ${dev.open_ports.join(',')}`;
+      meta.appendChild(portsEl);
+    }
+    if (dev.rtt_ms !== null && dev.rtt_ms !== undefined) {
+      const rttEl = document.createElement('span');
+      rttEl.textContent = `${dev.rtt_ms}ms`;
+      meta.appendChild(rttEl);
+    }
+
+    const tagsEl = document.createElement('div');
+    tagsEl.className = 'net-tags';
+    (dev.tags || []).forEach(tag => {
+      const badge = document.createElement('span');
+      let cls = 'net-tag';
+      if (tag === 'Gateway') cls += ' gw';
+      else if (tag === 'Web available') cls += ' web';
+      else if (tag === 'Pingable') cls += ' ping';
+      else if (tag === 'This PC') cls += ' self';
+      badge.className = cls;
+      badge.textContent = tag;
+      tagsEl.appendChild(badge);
+    });
+    if (dev.web_available) {
+      const openHint = document.createElement('span');
+      openHint.className = 'net-tag web';
+      openHint.textContent = 'TAP TO OPEN WEB ↗';
+      tagsEl.appendChild(openHint);
+    }
+
+    row.append(top, meta, tagsEl);
+    if (renamingNetworkIp === dev.ip) {
+      const bar = document.createElement('form');
+      bar.className = 'net-rename-bar';
+      bar.onclick = (e) => e.stopPropagation();
+      bar.onkeydown = (e) => e.stopPropagation();
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'net-rename-input';
+      inp.maxLength = 64;
+      inp.placeholder = 'Enter device name (e.g. Jio Router, Gate Camera)';
+      inp.value = dev.custom_name || dev.hostname || dev.web_title || '';
+      inp.autocomplete = 'off';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'submit';
+      saveBtn.className = 'net-rename-save';
+      saveBtn.textContent = 'SAVE';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'net-rename-cancel';
+      cancelBtn.textContent = 'CANCEL';
+      cancelBtn.onclick = (e) => {
+        e.stopPropagation();
+        renamingNetworkIp = '';
+        if (lastNetworkScan) renderNetworkScanDevices(lastNetworkScan);
+      };
+      inp.onkeydown = (e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          renamingNetworkIp = '';
+          if (lastNetworkScan) renderNetworkScanDevices(lastNetworkScan);
+        }
+      };
+      bar.onsubmit = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        saveRenameNetworkDevice(dev.ip, inp.value);
+      };
+      bar.append(inp, saveBtn, cancelBtn);
+      row.appendChild(bar);
+      setTimeout(() => { try { inp.focus(); inp.select(); } catch (_) {} }, 20);
+    }
+    body.appendChild(row);
+  });
+}
+function startRenameNetworkDevice(ip) {
+  renamingNetworkIp = renamingNetworkIp === ip ? '' : ip;
+  if (lastNetworkScan && activeNetworkTab === 'lan') {
+    renderNetworkScanDevices(lastNetworkScan);
+  }
+}
+async function saveRenameNetworkDevice(ip, rawName) {
+  const name = (rawName || '').trim();
+  const statusEl = $('networksStatus');
+  if (!name || name.length > 64) {
+    statusEl.classList.add('error');
+    statusEl.textContent = 'RENAME ERROR: Name must be 1-64 characters';
+    return;
+  }
+  statusEl.classList.remove('error');
+  statusEl.textContent = `SAVING NAME FOR ${ip}...`;
+  try {
+    const resp = await fetch('/api/devices/rename?pin=9999', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip, name })
+    });
+    const res = await resp.json().catch(() => ({}));
+    if (!resp.ok || !res.device) {
+      throw new Error(res.error || `HTTP ${resp.status}`);
+    }
+    handleDeviceRenamedResult(res.device);
+  } catch (err) {
+    if (wsControl && wsControl.readyState === WebSocket.OPEN) {
+      wsSend({ action: 'rename_device', pin: '9999', ip, name });
+    } else {
+      statusEl.classList.add('error');
+      statusEl.textContent = `RENAME ERROR: ${err.message}`;
+    }
+  }
+}
+function handleDeviceRenamedResult(res) {
+  const statusEl = $('networksStatus');
+  if (!res || res.error) {
+    statusEl.classList.add('error');
+    statusEl.textContent = `RENAME ERROR: ${(res && res.error) || 'Failed'}`;
+    return;
+  }
+  renamingNetworkIp = '';
+  if (lastNetworkScan && Array.isArray(lastNetworkScan.devices)) {
+    lastNetworkScan.devices = lastNetworkScan.devices.map(d =>
+      d.ip === res.ip ? Object.assign({}, d, { custom_name: res.name }) : d
+    );
+    if (activeNetworkTab === 'lan') {
+      renderNetworkScanDevices(lastNetworkScan);
+    }
+  }
+  statusEl.classList.remove('error');
+  statusEl.textContent = `SAVED "${res.name}" FOR ${res.ip}`;
+}
+function renderWifiInfo(info) {
+  const statusEl = $('networksStatus');
+  const body = $('networksBody');
+  statusEl.classList.remove('error');
+  statusEl.textContent = `INTERFACE ${info.interface || 'Wi-Fi'} • ${String(info.state || '').toUpperCase()}`;
+  body.replaceChildren();
+  const grid = document.createElement('div');
+  grid.className = 'net-wifi-grid';
+  const rows = [
+    ['SSID', info.ssid || 'N/A'],
+    ['Signal', info.signal || 'N/A'],
+    ['Channel', info.channel || 'N/A'],
+    ['Encryption', info.encryption || 'N/A'],
+    ['Radio', info.radio_type || 'N/A'],
+    ['PC IP', info.pc_ip || 'N/A'],
+    ['Subnet', info.subnet || 'N/A'],
+    ['Gateway', info.gateway_ip || 'N/A'],
+    ['DNS', Array.isArray(info.dns_servers) && info.dns_servers.length ? info.dns_servers.join(', ') : 'N/A'],
+    ['BSSID', info.bssid || 'N/A'],
+    ['MAC', info.mac || 'N/A'],
+  ];
+  rows.forEach(([k, v]) => {
+    const r = document.createElement('div');
+    r.className = 'net-wifi-row';
+    const kEl = document.createElement('span');
+    kEl.className = 'net-wifi-k';
+    kEl.textContent = k;
+    const vEl = document.createElement('span');
+    vEl.className = 'net-wifi-v';
+    vEl.textContent = v;
+    r.append(kEl, vEl);
+    grid.appendChild(r);
+  });
+  body.appendChild(grid);
+}
+async function openNetworkDeviceWeb(dev) {
+  const statusEl = $('networksStatus');
+  statusEl.classList.remove('error');
+  statusEl.textContent = `OPENING ${dev.ip}...`;
+  try {
+    const resp = await fetch('/api/devices?pin=9999', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ip: dev.ip, name: dev.custom_name || dev.hostname || dev.web_title || dev.ip })
+    });
+    if (!resp.ok && resp.status !== 409) {
+      const errData = await resp.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP ${resp.status}`);
+    }
+    window.open(`/proxy/${encodeURIComponent(dev.ip)}/?pin=9999`, '_blank', 'noopener');
+    statusEl.textContent = `OPENED ${dev.ip} (${dev.web_title || 'Web UI'})`;
+  } catch (err) {
+    statusEl.classList.add('error');
+    statusEl.textContent = `OPEN ERROR: ${err.message}`;
+  }
 }
 let aiHistory = [];
 let aiSessionId = '';
@@ -1886,101 +2256,6 @@ function handleAiResult(res) {
       row.append(runBtn, cancelBtn);
       el.append(badge, cmdEl, reasonEl, row);
     });
-  }
-}
-async function downloadProxyDiagnostics() {
-  const status = $('deviceStatus');
-  status.classList.remove('error');
-  status.textContent = 'PREPARING DIAGNOSTICS...';
-  try {
-    const response = await fetch('/api/proxy/diagnostics?pin=9999');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const blob = await response.blob();
-    const link = document.createElement('a');
-    const objectUrl = URL.createObjectURL(blob);
-    link.href = objectUrl;
-    link.download = 'proxy_debug.log';
-    link.click();
-    URL.revokeObjectURL(objectUrl);
-    status.textContent = 'PROXY LOG DOWNLOADED';
-  } catch (error) {
-    status.classList.add('error');
-    status.textContent = `LOG ERROR: ${error.message}`;
-  }
-}
-async function refreshDevices() {
-  const list = $('deviceList');
-  const status = $('deviceStatus');
-  list.replaceChildren();
-  status.classList.remove('error');
-  try {
-    const response = await fetch('/api/devices');
-    const devices = await response.json();
-    if (!response.ok) throw new Error(devices.error || `HTTP ${response.status}`);
-    if (!Array.isArray(devices)) throw new Error('Invalid device list received');
-    if (!devices.length) {
-      const empty = document.createElement('div');
-      empty.className = 'devices-empty';
-      empty.textContent = 'NO SAVED DEVICES';
-      list.appendChild(empty);
-    } else {
-      devices.forEach(device => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'device-card';
-        const name = document.createElement('span');
-        name.className = 'device-card-name';
-        name.textContent = device.name;
-        const ip = document.createElement('span');
-        ip.className = 'device-card-ip';
-        ip.textContent = device.ip;
-        button.append(name, ip);
-        button.addEventListener('click', () => openDeviceProxy(device));
-        list.appendChild(button);
-      });
-    }
-    status.textContent = `${devices.length} DEVICE${devices.length === 1 ? '' : 'S'} SAVED`;
-    return true;
-  } catch (error) {
-    status.classList.add('error');
-    status.textContent = `ERROR: ${error.message}`;
-    return false;
-  }
-}
-function openDeviceProxy(device) {
-  const url = `/proxy/${encodeURIComponent(device.ip)}/?pin=9999`;
-  window.open(url, '_blank', 'noopener,noreferrer');
-}
-async function submitDevice(event) {
-  event.preventDefault();
-  const status = $('deviceStatus');
-  const addButton = $('addDeviceBtn');
-  const name = $('deviceName').value.trim();
-  const ip = $('deviceIp').value.trim();
-  status.classList.remove('error');
-  addButton.disabled = true;
-  status.textContent = 'ADDING DEVICE...';
-  try {
-    const response = await fetch('/api/devices?pin=9999', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({name, ip})
-    });
-    let result;
-    try {
-      result = await response.json();
-    } catch (error) {
-      throw new Error('Invalid response from device service');
-    }
-    if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
-    $('deviceName').value = '';
-    $('deviceIp').value = '';
-    if (await refreshDevices()) status.textContent = 'DEVICE ADDED';
-  } catch (error) {
-    status.classList.add('error');
-    status.textContent = `ERROR: ${error.message}`;
-  } finally {
-    addButton.disabled = false;
   }
 }
 function sendPopup() {
@@ -3064,6 +3339,18 @@ function handleControlMessage(data) {
   }
   if (data.ai_result) {
     handleAiResult(data.ai_result);
+  }
+  if (data.network_scan_progress) {
+    handleNetworkScanProgress(data.network_scan_progress);
+  }
+  if (data.network_scan) {
+    handleNetworkScanResult(data.network_scan);
+  }
+  if (data.wifi_info) {
+    handleWifiInfoResult(data.wifi_info);
+  }
+  if (data.device_renamed) {
+    handleDeviceRenamedResult(data.device_renamed);
   }
 }
 

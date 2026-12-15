@@ -1270,6 +1270,558 @@ def save_devices(devices):
             if temp_path and os.path.exists(temp_path):
                 os.remove(temp_path)
 
+_NETWORK_COMMON_PORTS = (80, 443, 8080, 22, 23, 445, 554)
+
+
+def _parse_ipconfig_adapters() -> list[dict]:
+    """Parse active IPv4/gateway/DNS config per adapter from ipconfig /all."""
+    try:
+        out = subprocess.check_output(
+            ["ipconfig", "/all"],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stderr=subprocess.STDOUT,
+            timeout=5,
+        ).decode("utf-8", errors="replace")
+    except Exception:
+        return []
+
+    adapters: list[dict] = []
+    cur: dict | None = None
+    cur_field: str | None = None
+
+    def flush_cur():
+        if cur is not None:
+            adapters.append(cur)
+
+    for raw_line in out.splitlines():
+        line = raw_line.rstrip("\r\n")
+        if not line.strip():
+            continue
+        if not raw_line.startswith((" ", "\t")) and line.endswith(":"):
+            flush_cur()
+            header = line[:-1].strip()
+            short_name = header.split(" adapter ", 1)[1].strip() if " adapter " in header else header
+            cur = {
+                "header": header,
+                "name": short_name,
+                "ipv4": "",
+                "mask": "",
+                "gateway_v4": "",
+                "gateways": [],
+                "dns_servers": [],
+                "mac": "",
+            }
+            cur_field = None
+            continue
+        if cur is None:
+            continue
+
+        stripped = line.strip()
+        if " : " in line or line.lstrip().startswith(("IPv4 Address", "Subnet Mask", "Default Gateway", "DNS Servers", "Physical Address")):
+            cur_field = None
+        if ":" in stripped and ". :" in stripped or re.match(r"^[A-Za-z0-9 \-./()]+\.\s*:\s*", stripped):
+            key_part, _, val_part = stripped.partition(":")
+            key_low = key_part.strip(" .").lower()
+            val = val_part.strip()
+            if "ipv4 address" in key_low:
+                ip_m = re.search(r"(\d+\.\d+\.\d+\.\d+)", val)
+                if ip_m and not cur["ipv4"]:
+                    cur["ipv4"] = ip_m.group(1)
+                cur_field = "ipv4"
+            elif "subnet mask" in key_low:
+                m_m = re.search(r"(\d+\.\d+\.\d+\.\d+)", val)
+                if m_m:
+                    cur["mask"] = m_m.group(1)
+                cur_field = "mask"
+            elif "default gateway" in key_low:
+                if val:
+                    cur["gateways"].append(val)
+                    gw_m = re.fullmatch(r"\d+\.\d+\.\d+\.\d+", val)
+                    if gw_m and not cur["gateway_v4"]:
+                        cur["gateway_v4"] = val
+                cur_field = "gateway"
+            elif "dns servers" in key_low:
+                if val:
+                    cur["dns_servers"].append(val)
+                cur_field = "dns"
+            elif "physical address" in key_low:
+                cur["mac"] = val.replace("-", ":").lower()
+                cur_field = "mac"
+            else:
+                cur_field = None
+        elif cur_field == "gateway":
+            val = stripped
+            if val:
+                cur["gateways"].append(val)
+                if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", val) and not cur["gateway_v4"]:
+                    cur["gateway_v4"] = val
+        elif cur_field == "dns":
+            val = stripped
+            if val:
+                cur["dns_servers"].append(val)
+
+    flush_cur()
+    return adapters
+
+
+def _get_wifi_info_sync() -> dict:
+    """Return Wi-Fi details from netsh wlan + active adapter IP/gateway/DNS."""
+    wlan: dict[str, str] = {}
+    try:
+        out = subprocess.check_output(
+            ["netsh", "wlan", "show", "interfaces"],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stderr=subprocess.STDOUT,
+            timeout=5,
+        ).decode("utf-8", errors="replace")
+        for raw_line in out.splitlines():
+            if ":" not in raw_line:
+                continue
+            k, _, v = raw_line.partition(":")
+            kl = k.strip().lower()
+            val = v.strip()
+            if kl == "name":
+                wlan["interface"] = val
+            elif kl == "physical address":
+                wlan["mac"] = val.lower()
+            elif kl == "state":
+                wlan["state"] = val
+            elif kl == "ssid":
+                wlan["ssid"] = val
+            elif kl == "bssid":
+                wlan["bssid"] = val.lower()
+            elif kl == "radio type":
+                wlan["radio_type"] = val
+            elif kl == "authentication":
+                wlan["authentication"] = val
+            elif kl == "cipher":
+                wlan["cipher"] = val
+            elif kl == "channel":
+                wlan["channel"] = val
+            elif kl == "signal":
+                wlan["signal"] = val
+            elif kl.startswith("receive rate"):
+                wlan["rx_mbps"] = val
+            elif kl.startswith("transmit rate"):
+                wlan["tx_mbps"] = val
+    except Exception:
+        pass
+
+    adapters = _parse_ipconfig_adapters()
+    chosen = None
+    wlan_if = wlan.get("interface", "").lower()
+    if wlan_if:
+        for a in adapters:
+            if a["name"].lower() == wlan_if and a["ipv4"]:
+                chosen = a
+                break
+    if chosen is None:
+        for a in adapters:
+            if a["ipv4"] and a["gateway_v4"]:
+                chosen = a
+                break
+    if chosen is None:
+        for a in adapters:
+            if a["ipv4"] and not a["ipv4"].startswith("169.254."):
+                chosen = a
+                break
+
+    pc_ip = chosen["ipv4"] if chosen else ""
+    mask = (chosen["mask"] if chosen else "") or "255.255.255.0"
+    gateway_ip = chosen["gateway_v4"] if chosen else ""
+    dns_servers = chosen["dns_servers"] if chosen else []
+    mac = wlan.get("mac") or (chosen["mac"] if chosen else "")
+
+    subnet = ""
+    if pc_ip:
+        try:
+            iface = ipaddress.IPv4Interface(f"{pc_ip}/{mask}")
+            subnet = str(iface.network)
+        except ValueError:
+            parts = pc_ip.split(".")
+            if len(parts) == 4:
+                subnet = f"{parts[0]}.{parts[1]}.{parts[2]}.0/24"
+
+    auth = wlan.get("authentication", "")
+    cipher = wlan.get("cipher", "")
+    encryption = f"{auth} ({cipher})".strip() if auth and cipher else (auth or cipher or "N/A")
+
+    return {
+        "ssid": wlan.get("ssid") or ("Connected (Ethernet)" if pc_ip else "Not Connected"),
+        "bssid": wlan.get("bssid", ""),
+        "state": wlan.get("state") or ("connected" if pc_ip else "disconnected"),
+        "signal": wlan.get("signal", "N/A"),
+        "channel": wlan.get("channel", "N/A"),
+        "encryption": encryption,
+        "authentication": auth,
+        "cipher": cipher,
+        "radio_type": wlan.get("radio_type", "N/A"),
+        "rx_mbps": wlan.get("rx_mbps", ""),
+        "tx_mbps": wlan.get("tx_mbps", ""),
+        "interface": wlan.get("interface") or (chosen["name"] if chosen else ""),
+        "mac": mac,
+        "pc_ip": pc_ip,
+        "subnet_mask": mask,
+        "subnet": subnet,
+        "gateway_ip": gateway_ip,
+        "dns_servers": dns_servers,
+    }
+
+
+def _validate_target_host(host: str) -> str | None:
+    if not isinstance(host, str):
+        return None
+    clean = host.strip()
+    if not clean or len(clean) > 128:
+        return None
+    try:
+        addr = ipaddress.ip_address(clean)
+        return str(addr)
+    except ValueError:
+        if re.fullmatch(r"[A-Za-z0-9._-]+", clean):
+            return clean
+    return None
+
+
+def _ping_host_sync(ip: str, timeout_ms: int = 600, proc_timeout: float | None = None) -> dict:
+    target = _validate_target_host(ip)
+    if not target:
+        return {"ip": str(ip), "reachable": False, "rtt_ms": None, "error": "Invalid target host"}
+    try:
+        wait_limit = proc_timeout if proc_timeout is not None else max(1.5, timeout_ms / 1000.0 + 1.0)
+        out = subprocess.check_output(
+            ["ping", "-n", "1", "-w", str(int(timeout_ms)), target],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stderr=subprocess.STDOUT,
+            timeout=wait_limit,
+        ).decode("utf-8", errors="replace")
+        reachable = ("TTL=" in out) or ("ttl=" in out)
+        rtt = None
+        m = re.search(r"time[=<]\s*(\d+)\s*ms", out, re.IGNORECASE)
+        if m:
+            rtt = int(m.group(1))
+        return {"ip": target, "reachable": reachable, "rtt_ms": rtt}
+    except Exception as exc:
+        return {"ip": target, "reachable": False, "rtt_ms": None, "error": str(exc)}
+
+
+def _check_host_port_sync(ip: str, port: int, timeout: float = 0.6) -> bool:
+    target = _validate_target_host(ip)
+    if not target:
+        return False
+    try:
+        port_num = int(port)
+        if not (1 <= port_num <= 65535):
+            return False
+        with socket.create_connection((target, port_num), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _probe_http_root_sync(ip: str, port: int | None = None, scheme: str | None = None) -> dict:
+    target = _validate_target_host(ip)
+    if not target:
+        return {"ip": str(ip), "error": "Invalid target host"}
+
+    candidates: list[tuple[str, int]] = []
+    if scheme in ("http", "https") and port:
+        candidates.append((scheme, int(port)))
+    elif port:
+        p = int(port)
+        candidates.append(("https" if p == 443 else "http", p))
+    else:
+        candidates.extend([("http", 80), ("https", 443), ("http", 8080)])
+
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+
+    last_err = ""
+    for sch, prt in candidates:
+        default_port = (sch == "http" and prt == 80) or (sch == "https" and prt == 443)
+        url = f"{sch}://{target}/" if default_port else f"{sch}://{target}:{prt}/"
+        req = urllib.request.Request(url, headers={"User-Agent": "PCScreen-NetScan/1.0"})
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=ctx)
+        )
+        status_code = None
+        raw = b""
+        try:
+            with opener.open(req, timeout=2.0) as resp:
+                status_code = getattr(resp, "status", resp.getcode())
+                raw = resp.read(65536)
+        except urllib.error.HTTPError as http_err:
+            status_code = http_err.code
+            try:
+                raw = http_err.read(65536)
+            except Exception:
+                raw = b""
+        except Exception as exc:
+            last_err = str(exc)
+            continue
+
+        text = raw.decode("utf-8", errors="ignore")
+        title_m = re.search(r"<title[^>]*>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+        title = html.unescape(re.sub(r"\s+", " ", title_m.group(1)).strip())[:120] if title_m else ""
+        low = text.lower()
+        login_like = bool(
+            status_code in (401, 403)
+            or 'type="password"' in low
+            or "type='password'" in low
+            or "login" in title.lower()
+            or "sign in" in title.lower()
+        )
+        return {
+            "ip": target,
+            "scheme": sch,
+            "port": prt,
+            "url": url,
+            "status": status_code,
+            "title": title,
+            "login_like": login_like,
+        }
+
+    return {"ip": target, "error": last_err or "No HTTP/HTTPS response"}
+
+
+def _resolve_hostname_sync(ip: str, check_netbios: bool = False) -> str:
+    try:
+        host, _, _ = socket.gethostbyaddr(ip)
+        if host and host != ip:
+            return host.split(".", 1)[0] if host.endswith(".local") else host
+    except Exception:
+        pass
+    if check_netbios:
+        try:
+            out = subprocess.check_output(
+                ["nbtstat", "-A", ip],
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stderr=subprocess.STDOUT,
+                timeout=1.0,
+            ).decode("utf-8", errors="replace")
+            m = re.search(r"^\s*([A-Za-z0-9_-]{1,32})\s+<00>\s+UNIQUE", out, re.MULTILINE)
+            if m:
+                return m.group(1).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def _parse_arp_table(interface_ip: str = "", target_net: ipaddress.IPv4Network | None = None) -> dict[str, str]:
+    try:
+        out = subprocess.check_output(
+            ["arp", "-a"],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            stderr=subprocess.STDOUT,
+            timeout=5,
+        ).decode("utf-8", errors="replace")
+    except Exception:
+        return {}
+
+    macs: dict[str, str] = {}
+    in_matching_iface = not bool(interface_ip)
+    for raw_line in out.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.lower().startswith("interface:"):
+            iface_m = re.search(r"(\d+\.\d+\.\d+\.\d+)", line)
+            cur_iface = iface_m.group(1) if iface_m else ""
+            in_matching_iface = (not interface_ip) or (cur_iface == interface_ip)
+            continue
+        if not in_matching_iface:
+            continue
+        m = re.match(r"^(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})\s+(\S+)", line)
+        if not m:
+            continue
+        ip_str, raw_mac = m.group(1), m.group(2).lower().replace("-", ":")
+        if raw_mac in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00"):
+            continue
+        try:
+            addr = ipaddress.IPv4Address(ip_str)
+            if addr.is_multicast or addr.is_unspecified:
+                continue
+            if target_net is not None:
+                if addr not in target_net or addr == target_net.broadcast_address or addr == target_net.network_address:
+                    continue
+        except ValueError:
+            continue
+        macs[ip_str] = raw_mac
+    return macs
+
+
+def _perform_lan_scan_sync() -> dict:
+    started = time.monotonic()
+    wifi = _get_wifi_info_sync()
+    pc_ip = wifi.get("pc_ip", "")
+    gateway_ip = wifi.get("gateway_ip", "")
+    pc_mac = wifi.get("mac", "")
+
+    if not pc_ip:
+        return {
+            "error": "No active IPv4 network interface found.",
+            "subnet": "",
+            "pc_ip": "",
+            "gateway_ip": "",
+            "elapsed_sec": 0.0,
+            "devices": [],
+        }
+
+    # Sweep /24 around pc_ip so scans consistently finish within ~10-15s
+    sweep_net = ipaddress.IPv4Network(f"{pc_ip}/24", strict=False)
+    sweep_ips = [str(h) for h in sweep_net.hosts()]
+
+    pingable: dict[str, int | None] = {}
+    with ThreadPoolExecutor(max_workers=128) as pool:
+        results = list(pool.map(lambda ip: _ping_host_sync(ip, 250, 0.9), sweep_ips))
+    for r in results:
+        if r.get("reachable"):
+            pingable[r["ip"]] = r.get("rtt_ms")
+
+    arp_macs = _parse_arp_table(interface_ip=pc_ip, target_net=sweep_net)
+    if pc_ip and pc_mac:
+        arp_macs[pc_ip] = pc_mac
+
+    candidates = set(pingable.keys()) | set(arp_macs.keys())
+    if pc_ip:
+        candidates.add(pc_ip)
+    if gateway_ip:
+        candidates.add(gateway_ip)
+
+    with _devices_lock:
+        saved_names = {d["ip"]: d["name"] for d in load_devices()}
+
+    def inspect_host(ip_str: str) -> dict:
+        open_ports = []
+        with ThreadPoolExecutor(max_workers=len(_NETWORK_COMMON_PORTS) + 1) as p_pool:
+            rdns_fut = p_pool.submit(_resolve_hostname_sync, ip_str, False)
+            port_futs = [(prt, p_pool.submit(_check_host_port_sync, ip_str, prt, 0.4)) for prt in _NETWORK_COMMON_PORTS]
+            for prt, fut in port_futs:
+                if fut.result():
+                    open_ports.append(prt)
+            hostname = rdns_fut.result()
+
+        if not hostname and 445 in open_ports:
+            hostname = _resolve_hostname_sync(ip_str, check_netbios=True)
+
+        web_ports = [p for p in (80, 443, 8080) if p in open_ports]
+        web_available = bool(web_ports)
+        web_title = ""
+        web_status = None
+        web_scheme = ""
+        web_port = None
+        login_like = False
+        if web_available:
+            pref_port = web_ports[0]
+            pref_scheme = "https" if pref_port == 443 else "http"
+            probe = _probe_http_root_sync(ip_str, port=pref_port, scheme=pref_scheme)
+            if "error" not in probe:
+                web_title = probe.get("title", "")
+                web_status = probe.get("status")
+                web_scheme = probe.get("scheme", pref_scheme)
+                web_port = probe.get("port", pref_port)
+                login_like = bool(probe.get("login_like"))
+            else:
+                web_scheme = pref_scheme
+                web_port = pref_port
+
+        is_gw = bool(gateway_ip and ip_str == gateway_ip)
+        is_self = bool(pc_ip and ip_str == pc_ip)
+        is_pingable = ip_str in pingable or is_self
+
+        tags = []
+        if is_gw:
+            tags.append("Gateway")
+        if is_self:
+            tags.append("This PC")
+        if web_available:
+            tags.append("Web available")
+        if is_pingable:
+            tags.append("Pingable")
+        if 22 in open_ports:
+            tags.append("SSH")
+        if 445 in open_ports:
+            tags.append("SMB")
+        if 554 in open_ports:
+            tags.append("RTSP")
+
+        return {
+            "ip": ip_str,
+            "hostname": hostname,
+            "custom_name": saved_names.get(ip_str, ""),
+            "mac": arp_macs.get(ip_str, ""),
+            "gateway": is_gw,
+            "this_pc": is_self,
+            "web_available": web_available,
+            "pingable": is_pingable,
+            "rtt_ms": pingable.get(ip_str),
+            "open_ports": open_ports,
+            "web_title": web_title,
+            "web_status": web_status,
+            "web_scheme": web_scheme,
+            "web_port": web_port,
+            "login_like": login_like,
+            "tags": tags,
+        }
+
+    with ThreadPoolExecutor(max_workers=40) as host_pool:
+        devices = list(host_pool.map(inspect_host, sorted(candidates)))
+
+    devices.sort(key=lambda d: tuple(int(o) for o in d["ip"].split(".")))
+    return {
+        "subnet": str(sweep_net),
+        "pc_ip": pc_ip,
+        "gateway_ip": gateway_ip,
+        "elapsed_sec": round(time.monotonic() - started, 2),
+        "devices": devices,
+    }
+
+
+@app.get("/api/network/wifi")
+async def api_network_wifi(pin: str = ""):
+    if pin != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access Denied: Wrong PIN"})
+    return await asyncio.to_thread(_get_wifi_info_sync)
+
+
+@app.get("/api/network/scan")
+async def api_network_scan(pin: str = ""):
+    if pin != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access Denied: Wrong PIN"})
+    return await asyncio.to_thread(_perform_lan_scan_sync)
+
+
+@app.get("/api/network/ping")
+async def api_network_ping(ip: str = "", pin: str = ""):
+    if pin != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access Denied: Wrong PIN"})
+    return await asyncio.to_thread(_ping_host_sync, ip)
+
+
+@app.get("/api/network/port")
+async def api_network_port(ip: str = "", port: int = 80, pin: str = ""):
+    if pin != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access Denied: Wrong PIN"})
+    target = _validate_target_host(ip)
+    if not target:
+        return JSONResponse(status_code=400, content={"error": "Invalid IP"})
+    is_open = await asyncio.to_thread(_check_host_port_sync, target, port)
+    return {"ip": target, "port": port, "open": is_open}
+
+
+@app.get("/api/network/probe")
+async def api_network_probe(ip: str = "", port: int = 0, scheme: str = "", pin: str = ""):
+    if pin != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access Denied: Wrong PIN"})
+    return await asyncio.to_thread(
+        _probe_http_root_sync,
+        ip,
+        port if port > 0 else None,
+        scheme or None,
+    )
+
+
 @app.get("/api/devices")
 def get_devices():
     return load_devices()
@@ -1299,6 +1851,45 @@ async def add_device(request: Request):
         device = {"ip": ip, "name": name.strip()}
         save_devices(devices + [device])
     return JSONResponse(status_code=201, content={"device": device})
+
+
+def _upsert_device_name(raw_ip, raw_name) -> tuple[dict | None, str]:
+    ip = _normalize_device_ip(raw_ip)
+    if ip is None:
+        return None, "A valid private IPv4 address is required"
+    if not isinstance(raw_name, str) or not raw_name.strip() or len(raw_name.strip()) > 64:
+        return None, "Device name must be 1-64 characters"
+    clean_name = raw_name.strip()
+    with _devices_lock:
+        devices = load_devices()
+        updated = False
+        new_list = []
+        for d in devices:
+            if d["ip"] == ip:
+                new_list.append({"ip": ip, "name": clean_name})
+                updated = True
+            else:
+                new_list.append(d)
+        if not updated:
+            new_list.append({"ip": ip, "name": clean_name})
+        save_devices(new_list)
+    return {"ip": ip, "name": clean_name}, ""
+
+
+@app.post("/api/devices/rename")
+async def rename_device(request: Request):
+    if request.query_params.get("pin") != SECRET_PIN:
+        return JSONResponse(status_code=403, content={"error": "Access denied"})
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse(status_code=400, content={"error": "Expected a JSON device"})
+    if not isinstance(payload, dict):
+        return JSONResponse(status_code=400, content={"error": "Expected a JSON device"})
+    dev, err = _upsert_device_name(payload.get("ip"), payload.get("name"))
+    if err:
+        return JSONResponse(status_code=400, content={"error": err})
+    return JSONResponse(status_code=200, content={"device": dev})
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, _req, _fp, _code, _msg, _headers, _newurl):
@@ -1832,8 +2423,15 @@ var ATTR_MAP={};for(var ai=0;ai<ATTRS.length;ai++){ATTR_MAP[ATTRS[ai]]=1;}
 if(window.Element&&Element.prototype&&Element.prototype.setAttribute){
   var OSA=Element.prototype.setAttribute;
   Element.prototype.setAttribute=function(k,v){
-    try{var kl=String(k).toLowerCase();if(ATTR_MAP[kl]&&v!=null){v=(kl==="srcset"||kl==="imagesrcset")?rwSS(v):rw(v);}}catch(e){}
+    try{var kl=String(k).toLowerCase();if((ATTR_MAP[kl]||kl==="xlink:href")&&v!=null){v=(kl==="srcset"||kl==="imagesrcset")?rwSS(v):rw(v);}}catch(e){}
     return OSA.call(this,k,v);
+  };
+}
+if(window.Element&&Element.prototype&&Element.prototype.setAttributeNS){
+  var OSAN=Element.prototype.setAttributeNS;
+  Element.prototype.setAttributeNS=function(ns,k,v){
+    try{var kl=String(k).toLowerCase();if((kl==="href"||kl==="xlink:href")&&v!=null){v=rw(v);}}catch(e){}
+    return OSAN.call(this,ns,k,v);
   };
 }
 function hookProp(ctor,prop,isSS){
@@ -1968,6 +2566,10 @@ _JS_REGEX_PREV_KEYWORDS = {
     "instanceof", "in", "of", "new", "else", "do", "yield", "await",
 }
 _JS_URL_DISALLOWED_RE = re.compile(r"[\\\s\[\]{}<>^]")
+_JS_HTML_ATTR_RE = re.compile(
+    r"""(?P<prefix>\b(?:xlink:href|href|src|action|poster)\s*=\s*)(?P<quote>["'])(?P<val>/[^"'\s>\\{}\[\]^]+)(?P=quote)""",
+    re.IGNORECASE,
+)
 _JS_POSIX_PATH_PREFIXES = (
     "/dev", "/tmp", "/home", "/proc", "/sys", "/etc",
     "/usr", "/var", "/bin", "/sbin", "/mnt", "/opt", "/root",
@@ -2119,6 +2721,18 @@ def _rewrite_proxy_script(text, ip, current_path):
                     rewritten = _rewrite_proxy_url(inner, ip, current_path)
                     if rewritten is not None and rewritten != inner:
                         token = ch + rewritten + ch
+                elif not is_emscripten_runtime and "<" in inner and ">" in inner and "/" in inner:
+                    def _rw_js_html_attr(m):
+                        val = m.group("val")
+                        if _is_js_non_proxy_path(val) or val.startswith("//"):
+                            return m.group(0)
+                        rw_val = _rewrite_proxy_url(val, ip, current_path)
+                        if rw_val is None or rw_val == val:
+                            return m.group(0)
+                        return m.group("prefix") + m.group("quote") + rw_val + m.group("quote")
+                    new_inner = _JS_HTML_ATTR_RE.sub(_rw_js_html_attr, inner)
+                    if new_inner != inner:
+                        token = ch + new_inner + ch
             out.append(token)
             i = j
             can_be_regex = False
@@ -2413,15 +3027,15 @@ _PROXY_INSECURE_SSL_CONTEXT = ssl.create_default_context()
 _PROXY_INSECURE_SSL_CONTEXT.check_hostname = False
 _PROXY_INSECURE_SSL_CONTEXT.verify_mode = ssl.CERT_NONE
 _PROXY_FOLLOWABLE_REDIRECT_CODES = {301, 302, 303, 307, 308}
-_PROXY_PASSTHROUGH_RESPONSE_HEADERS = (
-    "Content-Disposition",
-    "Content-Range",
-    "Accept-Ranges",
-    "ETag",
-    "Last-Modified",
-    "WWW-Authenticate",
-    "Authentication-Info",
-)
+_PROXY_SKIP_RESPONSE_HEADERS = {
+    "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+    "te", "trailers", "transfer-encoding", "upgrade",
+    "content-length", "content-encoding", "content-type",
+    "set-cookie", "location", "cache-control", "x-content-type-options",
+    "content-security-policy", "content-security-policy-report-only",
+    "x-frame-options", "strict-transport-security",
+    "cross-origin-embedder-policy", "cross-origin-opener-policy", "cross-origin-resource-policy",
+}
 _PROXY_SKIP_REQUEST_HEADERS = {
     "host", "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade", "content-length",
@@ -2527,8 +3141,9 @@ def _read_proxy_upstream_body(upstream):
         if len(content) > _MAX_PROXY_RESPONSE_BYTES:
             raise _ProxyResponseTooLarge
         extra_headers = {}
-        for header_name in _PROXY_PASSTHROUGH_RESPONSE_HEADERS:
-            value = upstream.headers.get(header_name)
+        for header_name, value in upstream.headers.items():
+            if header_name.lower() in _PROXY_SKIP_RESPONSE_HEADERS:
+                continue
             if value:
                 extra_headers[header_name] = value
         return (
@@ -2786,8 +3401,9 @@ async def proxy_device(ip: str, path: str, request: Request):
             }
             if raw_content_type:
                 response_headers["Content-Type"] = raw_content_type
-            for header_name in _PROXY_PASSTHROUGH_RESPONSE_HEADERS:
-                value = upstream.headers.get(header_name)
+            for header_name, value in upstream.headers.items():
+                if header_name.lower() in _PROXY_SKIP_RESPONSE_HEADERS:
+                    continue
                 if value:
                     response_headers[header_name] = value
             try:
@@ -3495,6 +4111,69 @@ async def control_websocket(websocket: WebSocket):
                         }))
                 else:
                     await websocket.send_text(json.dumps({"ai_result": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "wifi_info":
+                if msg.get("pin") == SECRET_PIN:
+                    info = await asyncio.to_thread(_get_wifi_info_sync)
+                    await websocket.send_text(json.dumps({"wifi_info": info}))
+                else:
+                    await websocket.send_text(json.dumps({"wifi_info": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "lan_scan":
+                if msg.get("pin") == SECRET_PIN:
+                    wifi_hint = await asyncio.to_thread(_get_wifi_info_sync)
+                    pc_ip_hint = wifi_hint.get("pc_ip", "")
+                    prefix_hint = ".".join(pc_ip_hint.split(".")[:3]) + ".x" if pc_ip_hint else "LAN"
+                    await websocket.send_text(json.dumps({
+                        "network_scan_progress": {
+                            "subnet": wifi_hint.get("subnet", ""),
+                            "message": f"Scanning {prefix_hint}...",
+                        }
+                    }))
+                    scan_result = await asyncio.to_thread(_perform_lan_scan_sync)
+                    await websocket.send_text(json.dumps({"network_scan": scan_result}))
+                else:
+                    await websocket.send_text(json.dumps({"network_scan": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "ping_host":
+                if msg.get("pin") == SECRET_PIN:
+                    res = await asyncio.to_thread(_ping_host_sync, str(msg.get("ip", "")))
+                    await websocket.send_text(json.dumps({"ping_result": res}))
+                else:
+                    await websocket.send_text(json.dumps({"ping_result": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "port_check":
+                if msg.get("pin") == SECRET_PIN:
+                    target_ip = str(msg.get("ip", ""))
+                    try:
+                        target_port = int(msg.get("port", 80))
+                    except (TypeError, ValueError):
+                        target_port = 80
+                    is_open = await asyncio.to_thread(_check_host_port_sync, target_ip, target_port)
+                    await websocket.send_text(json.dumps({
+                        "port_result": {"ip": target_ip, "port": target_port, "open": is_open}
+                    }))
+                else:
+                    await websocket.send_text(json.dumps({"port_result": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "http_probe":
+                if msg.get("pin") == SECRET_PIN:
+                    target_ip = str(msg.get("ip", ""))
+                    raw_port = msg.get("port")
+                    try:
+                        target_port = int(raw_port) if raw_port is not None else None
+                    except (TypeError, ValueError):
+                        target_port = None
+                    raw_scheme = msg.get("scheme")
+                    target_scheme = str(raw_scheme) if raw_scheme else None
+                    res = await asyncio.to_thread(_probe_http_root_sync, target_ip, target_port, target_scheme)
+                    await websocket.send_text(json.dumps({"http_probe_result": res}))
+                else:
+                    await websocket.send_text(json.dumps({"http_probe_result": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "rename_device":
+                if msg.get("pin") == SECRET_PIN:
+                    dev, err = await asyncio.to_thread(_upsert_device_name, msg.get("ip"), msg.get("name"))
+                    if err:
+                        await websocket.send_text(json.dumps({"device_renamed": {"error": err}}))
+                    else:
+                        await websocket.send_text(json.dumps({"device_renamed": dev}))
+                else:
+                    await websocket.send_text(json.dumps({"device_renamed": {"error": "Access Denied: Wrong PIN"}}))
     except (WebSocketDisconnect, asyncio.CancelledError): pass
     finally:
         stop.set()
