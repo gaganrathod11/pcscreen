@@ -40,7 +40,19 @@ android {
         buildConfigField("String", "FIREBASE_DB_URL", "\"$dbUrl\"")
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "pcscreen-debug"
+            keyAlias = "pcscreen-debug"
+            keyPassword = "pcscreen-debug"
+        }
+    }
+
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
