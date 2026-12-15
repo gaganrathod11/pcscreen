@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,9 +33,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -81,6 +86,9 @@ fun DeviceListScreen(
     var updating by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var renameTarget by remember { mutableStateOf<DeviceEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var renameSaving by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         updateInfo = UpdateChecker.checkForUpdate()
@@ -263,6 +271,10 @@ fun DeviceListScreen(
                                         isOnline = device.isOnlineAt(nowSeconds),
                                         nowSeconds = nowSeconds,
                                         onClick = { onSelectDevice(device) },
+                                        onRenameClick = {
+                                            renameTarget = device
+                                            renameText = device.name
+                                        },
                                     )
                                 }
                             }
@@ -271,6 +283,101 @@ fun DeviceListScreen(
                 }
             }
         }
+    }
+
+    val editingDevice = renameTarget
+    if (editingDevice != null) {
+        AlertDialog(
+            onDismissRequest = { if (!renameSaving) renameTarget = null },
+            containerColor = TerminalColors.Surface,
+            titleContentColor = TerminalColors.Accent,
+            textContentColor = TerminalColors.TextPrimary,
+            title = {
+                Text(
+                    text = "RENAME PC",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Device ID: ${editingDevice.id}",
+                        color = TerminalColors.TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { if (it.length <= 64) renameText = it },
+                        singleLine = true,
+                        label = {
+                            Text(
+                                text = "PC Name",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp,
+                            )
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = TerminalColors.Accent,
+                            unfocusedBorderColor = TerminalColors.Border,
+                            focusedTextColor = TerminalColors.TextPrimary,
+                            unfocusedTextColor = TerminalColors.TextPrimary,
+                            focusedLabelColor = TerminalColors.Accent,
+                            unfocusedLabelColor = TerminalColors.TextMuted,
+                            cursorColor = TerminalColors.Accent,
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !renameSaving && renameText.trim().isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TerminalColors.Accent,
+                        contentColor = TerminalColors.Bg,
+                    ),
+                    onClick = {
+                        val trimmed = renameText.trim()
+                        if (trimmed.isEmpty()) return@Button
+                        renameSaving = true
+                        scope.launch {
+                            val res = deviceRepository.renameDevice(editingDevice.id, trimmed)
+                            renameSaving = false
+                            if (res.isSuccess) {
+                                renameTarget = null
+                                Toast.makeText(context, "Renamed to $trimmed", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Rename failed: ${res.exceptionOrNull()?.message}",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = if (renameSaving) "..." else "SAVE",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !renameSaving,
+                    onClick = { renameTarget = null },
+                ) {
+                    Text(
+                        text = "CANCEL",
+                        color = TerminalColors.TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -335,6 +442,7 @@ private fun DeviceCard(
     isOnline: Boolean,
     nowSeconds: Long,
     onClick: () -> Unit,
+    onRenameClick: () -> Unit,
 ) {
     val ageSec = (nowSeconds - device.lastSeen).coerceAtLeast(0L)
     val ageLabel = when {
@@ -407,6 +515,17 @@ private fun DeviceCard(
                         fontSize = 11.sp,
                     )
                 }
+            }
+            IconButton(
+                onClick = onRenameClick,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = "Rename ${device.name}",
+                    tint = TerminalColors.Accent,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

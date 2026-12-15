@@ -234,6 +234,30 @@ def exchange_refresh_token(
     return id_token, user_id, rotated, expires_in
 
 
+def get_rtdb_json(
+    db_url: str,
+    rel_path: str,
+    id_token: str,
+    *,
+    timeout: float = 5.0,
+    urlopen_fn=None,
+):
+    """GET JSON value from Firebase Realtime Database REST endpoint (returns None on 404/null)."""
+    base = db_url.rstrip("/")
+    rel = rel_path.lstrip("/")
+    url = f"{base}/{rel}.json?auth={urllib.parse.quote(id_token, safe='')}"
+    req = urllib.request.Request(url, method="GET")
+    opener = urlopen_fn or urllib.request.urlopen
+    try:
+        with opener(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace").strip()
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise
+
+
 def put_rtdb_json(
     db_url: str,
     rel_path: str,
@@ -284,6 +308,7 @@ class FirebaseSyncWorker:
         self.retry_seconds = retry_seconds
         self.poll_seconds = poll_seconds
         self.urlopen_fn = urlopen_fn
+        self.data_file = os.path.join(os.path.dirname(os.path.abspath(config_file)), "data.bin")
 
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -350,6 +375,43 @@ class FirebaseSyncWorker:
             self._device_id = device_id
 
         id_token, uid = self._ensure_token(api_key, refresh_token, force=False)
+        try:
+            remote_name = None
+            try:
+                remote_name = get_rtdb_json(
+                    db_url,
+                    f"devices/{device_id}/name",
+                    id_token,
+                    timeout=5.0,
+                    urlopen_fn=self.urlopen_fn,
+                )
+            except urllib.error.HTTPError as exc:
+                if exc.code == 401:
+                    id_token, uid = self._ensure_token(api_key, refresh_token, force=True)
+                    remote_name = get_rtdb_json(
+                        db_url,
+                        f"devices/{device_id}/name",
+                        id_token,
+                        timeout=5.0,
+                        urlopen_fn=self.urlopen_fn,
+                    )
+            if isinstance(remote_name, str):
+                clean_remote = remote_name.strip()
+                if clean_remote and len(clean_remote) <= 64 and not any(ord(c) < 32 for c in clean_remote):
+                    if clean_remote != device_name:
+                        try:
+                            target_dir = os.path.dirname(os.path.abspath(self.data_file)) or "."
+                            os.makedirs(target_dir, exist_ok=True)
+                            tmp_name_path = f"{self.data_file}.tmp"
+                            with open(tmp_name_path, "w", encoding="utf-8") as nf:
+                                nf.write(clean_remote)
+                            os.replace(tmp_name_path, self.data_file)
+                            device_name = clean_remote
+                        except OSError as exc:
+                            print(f"Firebase sync: could not update data.bin from remote name: {exc}")
+        except Exception as exc:
+            print(f"Firebase sync: remote name check skipped: {exc}")
+
         payload = {
             "name": device_name,
             "agent_uid": uid,

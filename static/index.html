@@ -20,7 +20,7 @@
       linear-gradient(90deg, rgba(52,211,153,.03) 1px, transparent 1px);
     background-size:auto, 34px 34px, 34px 34px;
     display:flex; justify-content:center;
-    padding:14px 12px calc(16px + env(safe-area-inset-bottom));
+    padding:14px 12px calc(76px + env(safe-area-inset-bottom));
     -webkit-font-smoothing:antialiased;
   }
   .app{width:100%;max-width:560px;display:flex;flex-direction:column;gap:12px;}
@@ -526,7 +526,39 @@
   .modal-box.is-pin .pin-pad{display:grid;}
   .modal-box.is-pin .modal-output{flex:none;min-height:0;padding:8px 12px;font-size:11px;}
   .modal-box.is-pin .modal-output:empty{display:none;}
-  .modal-box.is-pin #modalInput{letter-spacing:4px;font-weight:700;text-align:center;cursor:default;}
+  .modal-box.is-pin #modalInput{
+    letter-spacing:4px;font-weight:700;text-align:center;cursor:default;
+    -webkit-text-security:disc !important;text-security:disc !important;
+  }
+  .ai-bottom-bar{
+    position:fixed;left:0;right:0;bottom:0;z-index:100;
+    display:flex;justify-content:center;
+    padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+    background:rgba(4,7,10,.94);border-top:1px solid var(--line);
+    backdrop-filter:blur(10px);
+  }
+  .viewer.fullscreen ~ .ai-bottom-bar,
+  body:has(.viewer.fullscreen) .ai-bottom-bar{display:none !important;}
+  .ai-bottom-inner{
+    width:100%;max-width:560px;display:flex;gap:8px;align-items:center;
+  }
+  @media (min-width:720px){.ai-bottom-inner{max-width:880px;}}
+  @media (min-width:1024px){.ai-bottom-inner{max-width:1320px;}}
+  #aiQuickInput{
+    flex:1;min-width:0;height:40px;padding:0 12px;border-radius:8px;
+    background:#020604;border:1px solid rgba(34,197,94,.42);
+    color:#ecfdf5;font-size:13px;outline:none;font-family:inherit;
+  }
+  #aiQuickInput:focus{border-color:#4ade80;box-shadow:0 0 0 2px rgba(74,222,128,.16);}
+  #aiQuickInput::placeholder{color:#5c7a6b;}
+  .ai-bottom-icon-btn{
+    width:44px;height:40px;flex:none;border-radius:8px;
+    border:1px solid #22c55e;background:rgba(34,197,94,.18);color:#4ade80;
+    font-size:18px;display:inline-flex;align-items:center;justify-content:center;
+    cursor:pointer;touch-action:manipulation;transition:transform .1s,background .15s;
+  }
+  .ai-bottom-icon-btn:active{transform:scale(.94);background:rgba(34,197,94,.32);}
+  .ai-bottom-icon-btn:disabled{opacity:.55;cursor:wait;}
   .pin-btn{
     min-height:46px;border:1px solid rgba(34,197,94,.38);border-radius:7px;
     background:rgba(34,197,94,.09);color:#4ade80;font-size:17px;font-weight:700;
@@ -643,7 +675,6 @@
         <span class="ai-cmd-title" id="networksTitle">NETWORKS // LAN &amp; WI-FI</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex:none;">
-        <button class="ai-cmd-clear" id="renamePcNetBtn" type="button" onclick="openRenamePc()">✎ RENAME PC</button>
         <button class="ai-cmd-clear" id="networksRefreshBtn" type="button" onclick="refreshActiveNetworkTab()">SCAN</button>
         <button class="modal-close" type="button" aria-label="Close networks" onclick="closeNetworks()">✕</button>
       </div>
@@ -728,10 +759,8 @@
             <div id="toolsMenu">
               <button class="tbtn warn" onclick="sendPopup()">💬 MSG</button>
               <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
-              <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
               <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
               <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
-              <button class="tbtn accent" onclick="askPin('rename_pc')">✎ RENAME PC</button>
               <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
               <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
               <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -787,10 +816,8 @@
     <div id="mainToolsMenu" class="main-tools">
       <button class="tbtn warn" onclick="sendPopup()">💬 MSG</button>
       <button class="tbtn accent" onclick="askPin('terminal')">&gt;_ CMD</button>
-      <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
       <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
       <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
-      <button class="tbtn accent" onclick="askPin('rename_pc')">✎ RENAME PC</button>
       <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
       <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
       <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -813,6 +840,13 @@
   </main>
   <footer class="foot">&gt; PCScreen Pro <b>v10.0</b> · WebCodecs H.264 GPU + JPEG fallback</footer>
 </div>
+
+<form id="aiBottomBar" class="ai-bottom-bar" onsubmit="event.preventDefault(); submitQuickAiCmd();">
+  <div class="ai-bottom-inner">
+    <input type="text" id="aiQuickInput" placeholder="Ask AI..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    <button type="submit" id="aiQuickBtn" class="ai-bottom-icon-btn" title="Ask AI" aria-label="Ask AI">🤖</button>
+  </div>
+</form>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -922,6 +956,8 @@ function configureModalMode({ title, promptText, btnText, isTerm, placeholder, d
   }
   $('modalInput').readOnly = isPin;
   $('modalInput').type = isPin ? 'password' : 'text';
+  $('modalInput').setAttribute('type', isPin ? 'password' : 'text');
+  $('modalInput').autocomplete = isPin ? 'new-password' : 'off';
   $('modalInput').value = defaultValue !== undefined ? defaultValue : '';
   $('modalInput').placeholder = placeholder || '';
   $('modalInput').inputMode = (fullscreenCmd || isPin) ? 'none' : 'text';
@@ -1728,11 +1764,21 @@ document.addEventListener('click', (e) => {
   if (!$('toolsMenu').contains(e.target) && e.target !== $('toolsBtn')) closeToolsMenu();
 });
 let currentPcName = '';
+let aiUnlocked = false;
+let pendingQuickAiText = '';
 function askPin(mode) {
   showInput("AUTH // SECURITY PIN", "", (pin) => {
     if (pin === "9999") {
+      aiUnlocked = true;
       if (mode === 'terminal') openTerminal();
       if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
+      if (mode === 'ai_quick') {
+        closeModal();
+        const queued = pendingQuickAiText;
+        pendingQuickAiText = '';
+        if (queued) runAiPrompt(queued);
+        else openAiCmd();
+      }
       if (mode === 'networks') { closeModal(); openNetworks(); }
       if (mode === 'rename_pc') { closeModal(); openRenamePc(); }
       if (mode === 'files') openFiles();
@@ -2202,14 +2248,16 @@ function resetAiSessionState(clearLog = true) {
   if (btn) btn.disabled = false;
   if (clearLog && $('aiCmdLog')) $('aiCmdLog').replaceChildren();
 }
-function openAiCmd() {
+function openAiCmd(focusInput = true) {
   mountAiCmdModal();
   if (!aiSessionId) aiSessionId = generateAiSessionId();
   $('aiCmdTitle').textContent = 'AI CMD // ' + aiSessionId;
   $('aiCmdModal').classList.add('show');
-  setTimeout(() => {
-    if ($('aiCmdModal').classList.contains('show')) $('aiCmdInput').focus();
-  }, 80);
+  if (focusInput) {
+    setTimeout(() => {
+      if ($('aiCmdModal').classList.contains('show')) $('aiCmdInput').focus();
+    }, 80);
+  }
 }
 function clearAiCmd() {
   aiSessionId = generateAiSessionId();
@@ -2223,22 +2271,23 @@ function closeAiCmd() {
   resetAiSessionState(true);
   $('aiCmdInput').value = '';
 }
-function submitAiCmd() {
+function runAiPrompt(text) {
   if (aiInFlight) return;
-  const input = $('aiCmdInput');
-  const text = (input.value || '').trim();
-  if (!text) return;
-  input.value = '';
+  const clean = (text || '').trim();
+  if (!clean) return;
+  if (!aiSessionId) aiSessionId = generateAiSessionId();
+  if ($('aiCmdTitle')) $('aiCmdTitle').textContent = 'AI CMD // ' + aiSessionId;
   if (aiPendingApproval && aiPendingApproval.disableButtons) {
     aiPendingApproval.disableButtons();
     aiPendingApproval = null;
   }
-  aiCurrentRequest = text;
+  aiCurrentRequest = clean;
   aiInFlight = true;
   $('aiCmdSubmitBtn').disabled = true;
+  if ($('aiQuickBtn')) $('aiQuickBtn').disabled = true;
 
   appendAiEntry('ai-req', el => {
-    el.textContent = '> ' + text;
+    el.textContent = '> ' + clean;
   });
   aiThinkingNode = appendAiEntry('ai-thinking', el => {
     el.textContent = 'thinking...';
@@ -2247,15 +2296,43 @@ function submitAiCmd() {
   wsSend({
     action: 'ai_command',
     pin: '9999',
-    text,
+    text: clean,
     history: aiHistory.map(item => ({ request: item.request, command: item.command }))
   });
+}
+function submitQuickAiCmd() {
+  const inp = $('aiQuickInput');
+  const text = (inp && inp.value ? inp.value : '').trim();
+  if (!text) {
+    if (aiUnlocked) openAiCmd();
+    else if (inp) inp.focus();
+    return;
+  }
+  inp.value = '';
+  if (!aiUnlocked) {
+    pendingQuickAiText = text;
+    askPin('ai_quick');
+    return;
+  }
+  runAiPrompt(text);
+}
+function submitAiCmd() {
+  if (aiInFlight) return;
+  const input = $('aiCmdInput');
+  const text = (input.value || '').trim();
+  if (!text) return;
+  input.value = '';
+  runAiPrompt(text);
 }
 function handleAiResult(res) {
   removeAiThinking();
   aiInFlight = false;
   $('aiCmdSubmitBtn').disabled = false;
+  if ($('aiQuickBtn')) $('aiQuickBtn').disabled = false;
   if (!res || typeof res !== 'object') return;
+  if (!$('aiCmdModal').classList.contains('show')) {
+    openAiCmd(false);
+  }
 
   if (res.error) {
     const refuseMatch = typeof res.error === 'string' && res.error.match(/^REFUSE:\s*(.*)$/i);
@@ -3256,9 +3333,20 @@ function toggleFullscreen() {
   const isFs = viewer.classList.contains('fullscreen');
   if (!isFs) {
     viewer.style.aspectRatio = '';
-    if (viewer.requestFullscreen) viewer.requestFullscreen().catch(() => {});
+    try {
+      if (viewer.requestFullscreen) {
+        const p = viewer.requestFullscreen({ navigationUI: 'hide' });
+        if (p && p.then) p.then(() => console.debug('[FS] requestFullscreen resolved')).catch(err => console.debug('[FS] requestFullscreen rejected:', err && err.message));
+      } else if (viewer.webkitRequestFullscreen) {
+        viewer.webkitRequestFullscreen();
+      }
+    } catch (e) { console.debug('[FS] requestFullscreen threw:', e && e.message); }
+    if (window.AndroidBridge && typeof window.AndroidBridge.setFullscreen === 'function') {
+      try { window.AndroidBridge.setFullscreen(true); } catch (e) {}
+    }
     if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
     viewer.classList.add('fullscreen');
+    if ($('aiBottomBar')) $('aiBottomBar').style.display = 'none';
     positionCameraPreview();
     $('fsBtn').textContent = '✖';
     resetZoom();
@@ -3266,7 +3354,12 @@ function toggleFullscreen() {
   } else {
     closeFullscreenKeyboard();
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen();
+    if (window.AndroidBridge && typeof window.AndroidBridge.setFullscreen === 'function') {
+      try { window.AndroidBridge.setFullscreen(false); } catch (e) {}
+    }
     viewer.classList.remove('fullscreen');
+    if ($('aiBottomBar')) $('aiBottomBar').style.display = '';
     positionCameraPreview();
     if (pcW && pcH && currentMode === 'screen') viewer.style.aspectRatio = pcW + ' / ' + pcH;
     $('fsBtn').textContent = '⛶';
@@ -3279,6 +3372,10 @@ document.addEventListener('fullscreenchange', () => {
     closeFullscreenKeyboard();
     if (fullscreenCmdMode) closeModal();
     viewer.classList.remove('fullscreen');
+    if ($('aiBottomBar')) $('aiBottomBar').style.display = '';
+    if (window.AndroidBridge && typeof window.AndroidBridge.setFullscreen === 'function') {
+      try { window.AndroidBridge.setFullscreen(false); } catch (e) {}
+    }
     positionCameraPreview();
     if (pcW && pcH && currentMode === 'screen') viewer.style.aspectRatio = pcW + ' / ' + pcH;
     $('fsBtn').textContent = '⛶';

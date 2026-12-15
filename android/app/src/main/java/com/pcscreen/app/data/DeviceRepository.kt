@@ -8,6 +8,8 @@ import com.pcscreen.app.BuildConfig
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 class DeviceRepository {
 
@@ -65,5 +67,25 @@ class DeviceRepository {
         }
         ref.addValueEventListener(listener)
         awaitClose { ref.removeEventListener(listener) }
+    }
+
+    suspend fun renameDevice(deviceId: String, newName: String): Result<Unit> {
+        val clean = newName.trim()
+        if (deviceId.isBlank() || clean.isEmpty() || clean.length > 64) {
+            return Result.failure(IllegalArgumentException("Name must be 1-64 characters"))
+        }
+        return suspendCancellableCoroutine { cont ->
+            getDatabase()
+                .getReference("devices")
+                .child(deviceId)
+                .child("name")
+                .setValue(clean)
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+                .addOnFailureListener { err ->
+                    if (cont.isActive) cont.resume(Result.failure(err))
+                }
+        }
     }
 }

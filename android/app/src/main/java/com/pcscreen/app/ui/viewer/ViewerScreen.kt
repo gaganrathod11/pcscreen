@@ -18,6 +18,7 @@ import android.os.Looper
 import android.os.Message
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -67,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,12 +78,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.pcscreen.app.data.TunnelUrlHelper
 import com.pcscreen.app.ui.theme.TerminalColors
 import java.util.concurrent.atomic.AtomicReference
@@ -95,8 +102,15 @@ private enum class PageStatus {
 
 private class BlobDownloadBridge(
     private val context: Context,
+    private val onFullscreenChanged: (Boolean) -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun setFullscreen(enabled: Boolean) {
+        Log.d("PCScreenFS", "JS AndroidBridge.setFullscreen($enabled)")
+        mainHandler.post { onFullscreenChanged(enabled) }
+    }
 
     @JavascriptInterface
     fun saveBlobAsBase64(filename: String?, mimeType: String?, base64Data: String?) {
@@ -164,6 +178,9 @@ fun ViewerScreen(
 
     var customView by remember { mutableStateOf<View?>(null) }
     var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    var nativeFullscreen by remember { mutableStateOf(false) }
+    val isFullscreen = customView != null || nativeFullscreen
+    val rootComposeView = LocalView.current
 
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val pendingPermissionRequest = remember { AtomicReference<PermissionRequest?>(null) }
@@ -201,10 +218,41 @@ fun ViewerScreen(
         }
     }
 
-    BackHandler(enabled = customView != null || canGoBack) {
+    BackHandler(enabled = isFullscreen || canGoBack) {
         when {
-            customView != null -> customViewCallback?.onCustomViewHidden()
+            customView != null -> {
+                customViewCallback?.onCustomViewHidden()
+                nativeFullscreen = false
+            }
+            nativeFullscreen -> {
+                nativeFullscreen = false
+                webViewRef?.evaluateJavascript(
+                    "if (typeof viewer !== 'undefined' && viewer.classList.contains('fullscreen')) toggleFullscreen();",
+                    null,
+                )
+            }
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
+        }
+    }
+
+    DisposableEffect(isFullscreen, rootComposeView) {
+        val window = (context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, rootComposeView) }
+        if (controller != null) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isFullscreen) {
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+            }
+        }
+        onDispose {
+            if (window != null && controller != null && isFullscreen) {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+            }
         }
     }
 
@@ -225,10 +273,12 @@ fun ViewerScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
     Scaffold(
         containerColor = TerminalColors.Bg,
+        contentWindowInsets = if (isFullscreen) WindowInsets(0, 0, 0, 0) else androidx.compose.material3.ScaffoldDefaults.contentWindowInsets,
         topBar = {
-            if (customView == null) {
+            if (!isFullscreen) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -290,7 +340,7 @@ fun ViewerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .then(if (isFullscreen) Modifier else Modifier.padding(padding))
                 .background(Color.Black),
         ) {
             if (targetUrl.isBlank()) {
@@ -326,7 +376,12 @@ fun ViewerScreen(
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             }
 
-                            addJavascriptInterface(BlobDownloadBridge(ctx.applicationContext), "AndroidBridge")
+                            addJavascriptInterface(
+                                BlobDownloadBridge(ctx.applicationContext) { enabled ->
+                                    nativeFullscreen = enabled
+                                },
+                                "AndroidBridge",
+                            )
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
@@ -415,18 +470,22 @@ fun ViewerScreen(
 
                             webChromeClient = object : WebChromeClient() {
                                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                    Log.d("PCScreenFS", "WebChromeClient.onShowCustomView called view=${view != null}")
                                     if (customView != null) {
                                         callback?.onCustomViewHidden()
                                         return
                                     }
                                     customView = view
                                     customViewCallback = callback
+                                    nativeFullscreen = true
                                 }
 
                                 override fun onHideCustomView() {
+                                    Log.d("PCScreenFS", "WebChromeClient.onHideCustomView called")
                                     customView = null
                                     customViewCallback?.onCustomViewHidden()
                                     customViewCallback = null
+                                    nativeFullscreen = false
                                 }
 
                                 override fun onCreateWindow(
@@ -535,33 +594,49 @@ fun ViewerScreen(
                         retryLabel = "RETRY",
                     )
                 }
-
-                val fsView = customView
-                if (fsView != null) {
-                    AndroidView(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black),
-                        factory = { ctx ->
-                            FrameLayout(ctx).apply {
-                                layoutParams = ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                                (fsView.parent as? ViewGroup)?.removeView(fsView)
-                                addView(
-                                    fsView,
-                                    FrameLayout.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ),
-                                )
-                            }
-                        },
-                    )
-                }
             }
         }
+    }
+
+    val fsView = customView
+    if (fsView != null) {
+        key(fsView) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                factory = { ctx ->
+                    FrameLayout(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        (fsView.parent as? ViewGroup)?.removeView(fsView)
+                        addView(
+                            fsView,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                    }
+                },
+                update = { container ->
+                    if (fsView.parent !== container) {
+                        (fsView.parent as? ViewGroup)?.removeView(fsView)
+                        container.removeAllViews()
+                        container.addView(
+                            fsView,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+    }
     }
 }
 
