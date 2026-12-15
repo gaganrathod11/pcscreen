@@ -321,7 +321,7 @@ fun ViewerScreen(
                                 setSupportZoom(true)
                                 builtInZoomControls = true
                                 displayZoomControls = false
-                                setSupportMultipleWindows(true)
+                                setSupportMultipleWindows(false)
                                 javaScriptCanOpenWindowsAutomatically = true
                                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             }
@@ -372,6 +372,14 @@ fun ViewerScreen(
                                     if (loadError == null) {
                                         pageStatus = PageStatus.CONNECTED
                                     }
+                                    canGoBack = view?.canGoBack() == true
+                                }
+
+                                override fun doUpdateVisitedHistory(
+                                    view: WebView?,
+                                    url: String?,
+                                    isReload: Boolean,
+                                ) {
                                     canGoBack = view?.canGoBack() == true
                                 }
 

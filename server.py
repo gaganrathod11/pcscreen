@@ -4174,6 +4174,63 @@ async def control_websocket(websocket: WebSocket):
                         await websocket.send_text(json.dumps({"device_renamed": dev}))
                 else:
                     await websocket.send_text(json.dumps({"device_renamed": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "rename_pc":
+                if msg.get("pin") == SECRET_PIN:
+                    raw_name = msg.get("name", "")
+                    clean_name = raw_name.strip() if isinstance(raw_name, str) else ""
+                    if not clean_name or len(clean_name) > 64 or any(ord(c) < 32 for c in clean_name):
+                        await websocket.send_text(json.dumps({"pc_renamed": {"error": "PC name must be 1-64 characters"}}))
+                    else:
+                        def _do_rename_pc(new_name: str) -> dict:
+                            data_path = os.path.join(APP_DIR, "data.bin")
+                            tmp_path = f"{data_path}.tmp"
+                            with open(tmp_path, "w", encoding="utf-8") as f:
+                                f.write(new_name)
+                            os.replace(tmp_path, data_path)
+                            fb_ok = False
+                            fb_err = ""
+                            try:
+                                cfg = _load_config_dict()
+                                api_key = str(cfg.get("firebase_web_api_key") or "").strip()
+                                db_url = str(cfg.get("firebase_database_url") or "").strip().rstrip("/")
+                                refresh_token = str(cfg.get("firebase_refresh_token") or "").strip()
+                                if api_key and db_url and refresh_token:
+                                    dev_id = _ensure_device_id()
+                                    id_token, _ = _firebase_sync_worker._ensure_token(api_key, refresh_token, force=False)
+                                    try:
+                                        firebase_sync.put_rtdb_json(
+                                            db_url,
+                                            f"devices/{dev_id}/name",
+                                            id_token,
+                                            new_name,
+                                            timeout=5.0,
+                                            urlopen_fn=_firebase_sync_worker.urlopen_fn,
+                                        )
+                                    except urllib.error.HTTPError as exc:
+                                        if exc.code == 401:
+                                            id_token, _ = _firebase_sync_worker._ensure_token(api_key, refresh_token, force=True)
+                                            firebase_sync.put_rtdb_json(
+                                                db_url,
+                                                f"devices/{dev_id}/name",
+                                                id_token,
+                                                new_name,
+                                                timeout=5.0,
+                                                urlopen_fn=_firebase_sync_worker.urlopen_fn,
+                                            )
+                                        else:
+                                            raise
+                                    fb_ok = True
+                            except Exception as exc:
+                                fb_err = str(exc)
+                            res = {"name": new_name, "firebase_updated": fb_ok}
+                            if fb_err:
+                                res["firebase_error"] = fb_err
+                            return res
+
+                        rename_res = await asyncio.to_thread(_do_rename_pc, clean_name)
+                        await websocket.send_text(json.dumps({"pc_renamed": rename_res}))
+                else:
+                    await websocket.send_text(json.dumps({"pc_renamed": {"error": "Access Denied: Wrong PIN"}}))
     except (WebSocketDisconnect, asyncio.CancelledError): pass
     finally:
         stop.set()

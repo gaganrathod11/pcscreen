@@ -72,11 +72,18 @@ class MainActivity : ComponentActivity() {
                             navArgument("url") { type = NavType.StringType; defaultValue = "" },
                         ),
                     ) { backStackEntry ->
+                        val deviceId = backStackEntry.arguments?.getString("deviceId").orEmpty()
                         val name = Uri.decode(backStackEntry.arguments?.getString("name").orEmpty())
                         val tunnelUrl = Uri.decode(backStackEntry.arguments?.getString("url").orEmpty())
+                        val devicesResult by deviceRepo.observeDevices().collectAsState(initial = null)
+                        val liveName = devicesResult?.getOrNull()
+                            ?.firstOrNull { it.id == deviceId }
+                            ?.name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: name.ifBlank { "PC" }
 
                         ViewerScreen(
-                            deviceName = name.ifBlank { "PC" },
+                            deviceName = liveName,
                             tunnelUrl = tunnelUrl,
                             onBack = { navController.popBackStack() },
                         )

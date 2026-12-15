@@ -519,6 +519,23 @@
   }
   .modal-btn-cancel{background:rgba(255,255,255,.05);color:var(--dim);}
   .modal-btn-ok{background:rgba(34,197,94,.18);color:#4ade80;border-color:#22c55e;}
+  .pin-pad{
+    display:none;position:relative;z-index:2;grid-template-columns:repeat(3,1fr);gap:8px;
+    padding:8px 12px 10px;background:rgba(1,4,2,.92);border-top:1px dashed rgba(34,197,94,.22);flex:none;
+  }
+  .modal-box.is-pin .pin-pad{display:grid;}
+  .modal-box.is-pin .modal-output{flex:none;min-height:0;padding:8px 12px;font-size:11px;}
+  .modal-box.is-pin .modal-output:empty{display:none;}
+  .modal-box.is-pin #modalInput{letter-spacing:4px;font-weight:700;text-align:center;cursor:default;}
+  .pin-btn{
+    min-height:46px;border:1px solid rgba(34,197,94,.38);border-radius:7px;
+    background:rgba(34,197,94,.09);color:#4ade80;font-size:17px;font-weight:700;
+    font-family:inherit;cursor:pointer;touch-action:manipulation;user-select:none;
+    display:flex;align-items:center;justify-content:center;transition:transform .08s,background .12s;
+  }
+  .pin-btn:active{transform:scale(.95);background:rgba(34,197,94,.26);border-color:#4ade80;}
+  .pin-btn.pin-fn{font-size:12px;letter-spacing:.8px;color:#67e8f9;border-color:rgba(34,211,238,.38);background:rgba(34,211,238,.08);}
+  .pin-btn.pin-fn:active{background:rgba(34,211,238,.24);}
   @media (max-height: 480px) and (orientation: landscape){
     .modal-box.is-term{height:92dvh;}
     .modal-box.fullscreen-cmd{height:min(54dvh,390px);max-height:calc(100dvh - 24px);}
@@ -577,6 +594,20 @@
       <span class="modal-prompt" id="modalPrompt">C:\Demo&gt;</span>
       <input type="text" id="modalInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
+    <div class="pin-pad" id="modalPinPad">
+      <button type="button" class="pin-btn" onclick="pinPadDigit('1')">1</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('2')">2</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('3')">3</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('4')">4</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('5')">5</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('6')">6</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('7')">7</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('8')">8</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('9')">9</button>
+      <button type="button" class="pin-btn pin-fn" id="pinClearBtn" onclick="pinPadClear()">CLEAR</button>
+      <button type="button" class="pin-btn" onclick="pinPadDigit('0')">0</button>
+      <button type="button" class="pin-btn pin-fn" id="pinBackBtn" onclick="pinPadBack()">⌫</button>
+    </div>
     <div class="modal-actions" id="modalActions">
       <button class="modal-btn-cancel" onclick="closeModal()">CLOSE</button>
       <button class="modal-btn-ok" id="modalSendBtn" onclick="submitModal()">RUN</button>
@@ -612,6 +643,7 @@
         <span class="ai-cmd-title" id="networksTitle">NETWORKS // LAN &amp; WI-FI</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex:none;">
+        <button class="ai-cmd-clear" id="renamePcNetBtn" type="button" onclick="openRenamePc()">✎ RENAME PC</button>
         <button class="ai-cmd-clear" id="networksRefreshBtn" type="button" onclick="refreshActiveNetworkTab()">SCAN</button>
         <button class="modal-close" type="button" aria-label="Close networks" onclick="closeNetworks()">✕</button>
       </div>
@@ -699,6 +731,7 @@
               <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
               <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
               <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
+              <button class="tbtn accent" onclick="askPin('rename_pc')">✎ RENAME PC</button>
               <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
               <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
               <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -757,6 +790,7 @@
       <button class="tbtn accent" onclick="askPin('ai_cmd')">🤖 AI CMD</button>
       <button class="tbtn accent" onclick="askPin('files')">📁 FILES</button>
       <button class="tbtn accent" onclick="askPin('networks')">📡 NETWORKS</button>
+      <button class="tbtn accent" onclick="askPin('rename_pc')">✎ RENAME PC</button>
       <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
       <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
       <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -847,13 +881,15 @@ function setTerminalHistory(text) {
   output.classList.toggle('has-history', history.textContent.length > 0);
   output.scrollTop = output.scrollHeight;
 }
-function configureModalMode({ title, promptText, btnText, isTerm, placeholder, defaultValue, clearOut, noFocus, allowInput, showChips, compactTerm, terminalOutput, fullscreenCmd }) {
+function configureModalMode({ title, promptText, btnText, isTerm, placeholder, defaultValue, clearOut, noFocus, allowInput, showChips, compactTerm, terminalOutput, fullscreenCmd, pinPad }) {
   mountModal();
   const wasFullscreenCmd = $('modalBox').classList.contains('fullscreen-cmd');
+  const isPin = !!pinPad;
   $('modalTitle').textContent = title || 'TERMINAL';
   $('modalPrompt').textContent = promptText || '>_';
   $('modalSendBtn').textContent = btnText || 'SEND';
   $('modalBox').classList.toggle('is-term', !!isTerm);
+  $('modalBox').classList.toggle('is-pin', isPin);
   $('modalBox').classList.toggle('no-focus', !!noFocus);
   $('modalBox').classList.toggle('allow-input', !!allowInput);
   $('modalBox').classList.toggle('show-chips', !!showChips);
@@ -884,13 +920,15 @@ function configureModalMode({ title, promptText, btnText, isTerm, placeholder, d
     if (fullscreenCmdMode) setTerminalHistory('');
     else $('modalOutput').textContent = '';
   }
+  $('modalInput').readOnly = isPin;
+  $('modalInput').type = isPin ? 'password' : 'text';
   $('modalInput').value = defaultValue !== undefined ? defaultValue : '';
   $('modalInput').placeholder = placeholder || '';
-  $('modalInput').inputMode = fullscreenCmd ? 'none' : 'text';
+  $('modalInput').inputMode = (fullscreenCmd || isPin) ? 'none' : 'text';
   $('customModal').classList.add('show');
   if (modalFocusTimer) clearTimeout(modalFocusTimer);
   modalFocusTimer = null;
-  if (noFocus) $('modalInput').blur();
+  if (noFocus || isPin) $('modalInput').blur();
   else {
     modalFocusTimer = setTimeout(() => {
       modalFocusTimer = null;
@@ -900,6 +938,19 @@ function configureModalMode({ title, promptText, btnText, isTerm, placeholder, d
       }
     }, 80);
   }
+}
+function pinPadDigit(d) {
+  if (!$('modalBox').classList.contains('is-pin')) return;
+  if ($('modalInput').value.length >= 16) return;
+  $('modalInput').value += String(d);
+}
+function pinPadBack() {
+  if (!$('modalBox').classList.contains('is-pin')) return;
+  $('modalInput').value = $('modalInput').value.slice(0, -1);
+}
+function pinPadClear() {
+  if (!$('modalBox').classList.contains('is-pin')) return;
+  $('modalInput').value = '';
 }
 function showInput(title, defaultValue, callback, opts = {}) {
   configureModalMode({
@@ -913,7 +964,8 @@ function showInput(title, defaultValue, callback, opts = {}) {
     showChips: !!opts.showChips,
     compactTerm: !!opts.compactTerm,
     terminalOutput: !!opts.terminalOutput,
-    fullscreenCmd: !!opts.fullscreenCmd
+    fullscreenCmd: !!opts.fullscreenCmd,
+    pinPad: !!opts.pinPad
   });
   modalCallback = callback;
 }
@@ -961,6 +1013,7 @@ function closeModal() {
   $('customModal').classList.remove('cmd-layout');
   viewer.classList.remove('cmd-layout');
   $('modalBox').classList.remove('is-term');
+  $('modalBox').classList.remove('is-pin');
   $('modalBox').classList.remove('fullscreen-cmd');
   $('modalOutput').classList.remove('terminal-output');
   fullscreenCmdMode = false;
@@ -972,6 +1025,8 @@ function closeModal() {
   processSearchQuery = '';
   processListCache = [];
   modalCallback = null;
+  $('modalInput').readOnly = false;
+  $('modalInput').type = 'text';
   $('modalInput').placeholder = '';
   $('modalInput').inputMode = 'text';
   systemKeyboardActive = false;
@@ -1078,6 +1133,14 @@ function submitModal() {
 $('modalInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); submitModal(); }
 });
+document.addEventListener('keydown', (e) => {
+  if (!$('customModal').classList.contains('show') || !$('modalBox').classList.contains('is-pin')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-9]$/.test(e.key)) { e.preventDefault(); pinPadDigit(e.key); }
+  else if (e.key === 'Backspace') { e.preventDefault(); pinPadBack(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+  else if (e.key === 'Enter') { e.preventDefault(); submitModal(); }
+});
 $('modalInput').addEventListener('input', () => {
   if (!processManagerActive) return;
   processSearchQuery = $('modalInput').value.trim();
@@ -1111,7 +1174,7 @@ const vcur = $('vcur');
 
 let wsVideo = null, wsControl = null, wsAudio = null;
 const controlQueue = [];
-const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on', 'lan_scan', 'wifi_info', 'ping_host', 'port_check', 'http_probe', 'rename_device']);
+const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on', 'lan_scan', 'wifi_info', 'ping_host', 'port_check', 'http_probe', 'rename_device', 'rename_pc']);
 try { localStorage.removeItem(['pcscreen', 'jar' + 'vis', 'memory', 'v1'].join('_')); } catch (e) {}
 let wsCameraPreview = null, cameraPreviewOpen = false, cameraPreviewStarting = false;
 let cameraPreviewFrameUrl = null;
@@ -1664,12 +1727,14 @@ $('cameraPreview').addEventListener('pointercancel', finishCameraPreviewDrag);
 document.addEventListener('click', (e) => {
   if (!$('toolsMenu').contains(e.target) && e.target !== $('toolsBtn')) closeToolsMenu();
 });
+let currentPcName = '';
 function askPin(mode) {
   showInput("AUTH // SECURITY PIN", "", (pin) => {
     if (pin === "9999") {
       if (mode === 'terminal') openTerminal();
       if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
       if (mode === 'networks') { closeModal(); openNetworks(); }
+      if (mode === 'rename_pc') { closeModal(); openRenamePc(); }
       if (mode === 'files') openFiles();
       if (mode === 'processes') openProcesses();
       if (mode === 'update') openUpdatePicker();
@@ -1680,19 +1745,63 @@ function askPin(mode) {
         placeholder: 'Enter security PIN'
       });
     }
-  }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Enter security PIN'});
+  }, {prompt: 'PIN>', btn: 'UNLOCK', placeholder: 'Tap digits below', pinPad: true});
 }
+function openRenamePc() {
+  const defaultName = currentPcName || (lastNetworkScan && Array.isArray(lastNetworkScan.devices)
+    ? ((lastNetworkScan.devices.find(d => d.this_pc) || {}).hostname || '')
+    : '');
+  showInput("RENAME THIS PC", defaultName, (rawName) => {
+    const clean = (rawName || '').trim();
+    if (!clean || clean.length > 64) {
+      showOutput("RENAME ERROR", "PC name must be 1-64 characters.", () => openRenamePc(), { btn: 'RETRY', noFocus: true });
+      return;
+    }
+    currentPcName = clean;
+    if ($('networksModal').classList.contains('show')) {
+      $('networksStatus').classList.remove('error');
+      $('networksStatus').textContent = `RENAMING THIS PC TO "${clean}"...`;
+    }
+    wsSend({ action: 'rename_pc', pin: '9999', name: clean });
+    closeModal();
+  }, { prompt: 'PC>', btn: 'SAVE', placeholder: 'Enter new PC name...' });
+}
+function handlePcRenamedResult(res) {
+  const netOpen = $('networksModal').classList.contains('show');
+  if (!res || res.error) {
+    const msg = (res && res.error) || 'Rename failed';
+    if (netOpen) {
+      $('networksStatus').classList.add('error');
+      $('networksStatus').textContent = `PC RENAME ERROR: ${msg}`;
+    } else {
+      showOutput("PC RENAME ERROR", msg, null, { btn: 'CLOSE', noFocus: true });
+    }
+    return;
+  }
+  currentPcName = res.name || currentPcName;
+  const note = res.firebase_updated
+    ? `PC renamed to "${currentPcName}" (saved to data.bin & synced to Firebase)`
+    : `PC renamed to "${currentPcName}" (saved to data.bin)`;
+  if (netOpen) {
+    $('networksStatus').classList.remove('error');
+    $('networksStatus').textContent = note;
+  } else {
+    showOutput("PC RENAMED", note, null, { btn: 'OK', noFocus: true });
+  }
+}
+const NETWORKS_RETURN_KEY = 'pcscreen_return_networks_v1';
+const NETWORKS_SCAN_CACHE_KEY = 'pcscreen_last_scan_v1';
 let activeNetworkTab = 'lan';
 let networkScanBusy = false;
 let lastNetworkScan = null;
 let lastWifiInfo = null;
 let renamingNetworkIp = '';
 
-function openNetworks() {
+function openNetworks(triggerScan = true) {
   renamingNetworkIp = '';
   mountNetworksModal();
   $('networksModal').classList.add('show');
-  switchNetworkTab('lan', true);
+  switchNetworkTab('lan', triggerScan);
 }
 function closeNetworks() {
   renamingNetworkIp = '';
@@ -1754,6 +1863,7 @@ function handleNetworkScanResult(res) {
     return;
   }
   lastNetworkScan = res;
+  try { sessionStorage.setItem(NETWORKS_SCAN_CACHE_KEY, JSON.stringify(res)); } catch (e) {}
   if (activeNetworkTab === 'lan') {
     renderNetworkScanDevices(res);
   }
@@ -1974,6 +2084,7 @@ function handleDeviceRenamedResult(res) {
     lastNetworkScan.devices = lastNetworkScan.devices.map(d =>
       d.ip === res.ip ? Object.assign({}, d, { custom_name: res.name }) : d
     );
+    try { sessionStorage.setItem(NETWORKS_SCAN_CACHE_KEY, JSON.stringify(lastNetworkScan)); } catch (e) {}
     if (activeNetworkTab === 'lan') {
       renderNetworkScanDevices(lastNetworkScan);
     }
@@ -2030,11 +2141,30 @@ async function openNetworkDeviceWeb(dev) {
       const errData = await resp.json().catch(() => ({}));
       throw new Error(errData.error || `HTTP ${resp.status}`);
     }
-    window.open(`/proxy/${encodeURIComponent(dev.ip)}/?pin=9999`, '_blank', 'noopener');
-    statusEl.textContent = `OPENED ${dev.ip} (${dev.web_title || 'Web UI'})`;
+    try {
+      sessionStorage.setItem(NETWORKS_RETURN_KEY, '1');
+      if (lastNetworkScan) sessionStorage.setItem(NETWORKS_SCAN_CACHE_KEY, JSON.stringify(lastNetworkScan));
+    } catch (e) {}
+    window.location.href = `/proxy/${encodeURIComponent(dev.ip)}/?pin=9999`;
   } catch (err) {
     statusEl.classList.add('error');
     statusEl.textContent = `OPEN ERROR: ${err.message}`;
+  }
+}
+function restoreNetworksFromReturn() {
+  let shouldRestore = false;
+  try {
+    shouldRestore = sessionStorage.getItem(NETWORKS_RETURN_KEY) === '1';
+    if (shouldRestore) {
+      sessionStorage.removeItem(NETWORKS_RETURN_KEY);
+      if (!lastNetworkScan) {
+        const cached = sessionStorage.getItem(NETWORKS_SCAN_CACHE_KEY);
+        if (cached) lastNetworkScan = JSON.parse(cached);
+      }
+    }
+  } catch (e) { shouldRestore = false; }
+  if (shouldRestore) {
+    openNetworks(!lastNetworkScan);
   }
 }
 let aiHistory = [];
@@ -3352,6 +3482,9 @@ function handleControlMessage(data) {
   if (data.device_renamed) {
     handleDeviceRenamedResult(data.device_renamed);
   }
+  if (data.pc_renamed) {
+    handlePcRenamedResult(data.pc_renamed);
+  }
 }
 
 function wsSend(data) {
@@ -4307,6 +4440,8 @@ pttBtn.addEventListener('mousedown', pttDown);
 pttBtn.addEventListener('mouseup', pttUp);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopPttMic(); });
 window.addEventListener('pagehide', stopPttMic);
+window.addEventListener('pageshow', restoreNetworksFromReturn);
+restoreNetworksFromReturn();
 </script>
 </body>
 </html>
