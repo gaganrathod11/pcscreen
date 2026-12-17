@@ -34,9 +34,45 @@ class LiveMic:
         self._stream = None       # sounddevice InputStream
         self._pa = None           # PyAudioWPatch instance
         self._pa_stream = None    # PyAudioWPatch stream
+        self._bridge_mode = False
         self._active = False
         self._lock = threading.Lock()
         self.last_poll = 0
+        if self.voice_changer is not None and hasattr(self.voice_changer, "set_live_audio_bridge"):
+            self.voice_changer.set_live_audio_bridge(self._on_bridge_pcm, self._on_bridge_mode_change)
+
+    def _on_bridge_pcm(self, pcm_bytes: bytes):
+        with self._lock:
+            if not (self._active and self._bridge_mode and self.source == "system"):
+                return
+            seq = self.next_seq
+            self.chunks[seq] = pcm_bytes
+            self.next_seq += 1
+            if self.next_seq - self.oldest_seq > 150:
+                self.chunks.pop(self.oldest_seq, None)
+                self.oldest_seq += 1
+
+    def _on_bridge_mode_change(self, bridge_active: bool):
+        with self._lock:
+            if not (self._active and self.source == "system"):
+                return
+            if bridge_active == self._bridge_mode:
+                return
+            if bridge_active:
+                self._stop_capture_handles_unlocked()
+                self._bridge_mode = True
+                self.device_rate = self.TARGET_RATE
+                self.device_channels = 1
+                self.chunks = {}
+                self.next_seq = 0
+                self.oldest_seq = 0
+            else:
+                self._bridge_mode = False
+                self._buffer = np.zeros(0, dtype="float32")
+                self.chunks = {}
+                self.next_seq = 0
+                self.oldest_seq = 0
+                self._start_wasapi_loopback() or self._start_stereo_mix()
 
     def _find_stereo_mix(self):
         """Find an enabled Stereo Mix input device as fallback if WASAPI loopback is unavailable."""
@@ -71,8 +107,15 @@ class LiveMic:
                     break
 
             started = False
+            self._bridge_mode = False
             if source == "system":
-                started = self._start_wasapi_loopback() or self._start_stereo_mix()
+                if self.voice_changer is not None and hasattr(self.voice_changer, "is_bridge_active") and self.voice_changer.is_bridge_active():
+                    self._bridge_mode = True
+                    self.device_rate = self.TARGET_RATE
+                    self.device_channels = 1
+                    started = True
+                else:
+                    started = self._start_wasapi_loopback() or self._start_stereo_mix()
             else:
                 started = self._start_mic()
 
@@ -248,8 +291,7 @@ class LiveMic:
                     self._stop_unlocked()
                     break
 
-    def _stop_unlocked(self):
-        self._active = False
+    def _stop_capture_handles_unlocked(self):
         if self._pa_stream is not None:
             try:
                 self._pa_stream.stop_stream()
@@ -270,6 +312,11 @@ class LiveMic:
             except Exception:
                 pass
             self._stream = None
+
+    def _stop_unlocked(self):
+        self._active = False
+        self._bridge_mode = False
+        self._stop_capture_handles_unlocked()
         self.chunks = {}
         self.next_seq = 0
         self.oldest_seq = 0

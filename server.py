@@ -4235,23 +4235,17 @@ async def control_websocket(websocket: WebSocket):
                 else:
                     await websocket.send_text(json.dumps({"pc_renamed": {"error": "Access Denied: Wrong PIN"}}))
             elif action == "voice_get":
-                if msg.get("pin") == SECRET_PIN:
-                    await websocket.send_text(json.dumps({"voice_state": voice_changer.get_state()}))
-                else:
-                    await websocket.send_text(json.dumps({"voice_state": {"error": "Access Denied: Wrong PIN"}}))
+                await websocket.send_text(json.dumps({"voice_state": voice_changer.get_state()}))
             elif action == "voice_set":
-                if msg.get("pin") == SECRET_PIN:
-                    v_res = await asyncio.to_thread(
-                        voice_changer.update_state,
-                        normal_mode=msg.get("normal_mode"),
-                        effect=msg.get("effect"),
-                        mic_enabled=msg.get("mic_enabled"),
-                        system_enabled=msg.get("system_enabled"),
-                        mic_echo_to_phone=msg.get("mic_echo_to_phone"),
-                    )
-                    await websocket.send_text(json.dumps({"voice_state": v_res}))
-                else:
-                    await websocket.send_text(json.dumps({"voice_state": {"error": "Access Denied: Wrong PIN"}}))
+                v_res = await asyncio.to_thread(
+                    voice_changer.update_state,
+                    normal_mode=msg.get("normal_mode"),
+                    effect=msg.get("effect"),
+                    mic_enabled=msg.get("mic_enabled"),
+                    system_enabled=msg.get("system_enabled"),
+                    mic_echo_to_phone=msg.get("mic_echo_to_phone"),
+                )
+                await websocket.send_text(json.dumps({"voice_state": v_res}))
     except (WebSocketDisconnect, asyncio.CancelledError): pass
     finally:
         stop.set()

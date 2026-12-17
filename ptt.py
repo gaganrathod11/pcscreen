@@ -4,22 +4,45 @@ import queue as thread_queue
 import numpy as np
 import sounddevice as sd
 
+try:
+    from voice_changer import _find_sd_output_device, is_virtual_audio_name
+except ImportError:
+    _find_sd_output_device = None
+    def is_virtual_audio_name(name): return "cable input" in (name or "").lower()
+
 CHANNELS = 1
 
 
-class SpeakerPlayer:
-    """Plays received audio on the PC speakers."""
+def _resolve_real_output(target_name=None):
+    if target_name and _find_sd_output_device is not None:
+        idx, dev = _find_sd_output_device(target_name)
+        if idx is not None and dev is not None:
+            return idx, dev
+    default_dev = sd.query_devices(kind="output")
+    if not is_virtual_audio_name(default_dev.get("name", "")):
+        return None, default_dev
+    for i, dev in enumerate(sd.query_devices()):
+        if int(dev.get("max_output_channels", 0)) > 0 and not is_virtual_audio_name(dev.get("name", "")):
+            return i, dev
+    return None, default_dev
 
-    def __init__(self):
-        out_dev = sd.query_devices(kind="output")
+
+class SpeakerPlayer:
+    """Plays received audio on the real PC speakers (never routes into VB-Cable virtual input)."""
+
+    def __init__(self, target_device_name=None):
+        dev_idx, out_dev = _resolve_real_output(target_device_name)
         self.device_name = out_dev["name"]
+        self.target_name = target_device_name or self.device_name
         self.rate = int(out_dev["default_samplerate"])
-        print(f"PTT AUDIO: opening speakers '{self.device_name}' at {self.rate} Hz")
+        self.channels = min(2, max(1, int(out_dev.get("max_output_channels", 1)))) if dev_idx is not None else CHANNELS
+        print(f"PTT AUDIO: opening speakers '{self.device_name}' at {self.rate} Hz ({self.channels}ch)")
         self._q = thread_queue.Queue(maxsize=200)   # thread-safe by design
         self._left = np.zeros(0, dtype="int16")
         self._stream = sd.OutputStream(
+            device=dev_idx,
             samplerate=self.rate,
-            channels=CHANNELS,
+            channels=self.channels,
             dtype="int16",
             blocksize=max(256, int(self.rate * 0.02)),
             callback=self._on_playback,
@@ -44,7 +67,8 @@ class SpeakerPlayer:
                     outdata[filled:] = 0
                     return
             take = min(frames - filled, self._left.size)
-            outdata[filled:filled + take, 0] = self._left[:take]
+            for c in range(self.channels):
+                outdata[filled:filled + take, c] = self._left[:take]
             self._left = self._left[take:]
             filled += take
 
@@ -77,14 +101,25 @@ class PttService:
         self.peak = 0
         self.mic_rate = None
 
+    def _preferred_output_name(self):
+        if self.voice_changer is not None and hasattr(self.voice_changer, "get_preferred_ptt_output_name"):
+            name = self.voice_changer.get_preferred_ptt_output_name()
+            if name:
+                return name
+        return sd.query_devices(kind="output")["name"]
+
+    def _open_speaker_player(self):
+        return SpeakerPlayer(target_device_name=self._preferred_output_name())
+
     def _ensure_current_output_device(self):
         if self.player is None:
             return
         try:
-            cur_name = sd.query_devices(kind="output")["name"]
-            if cur_name != self.player.device_name:
+            pref = self._preferred_output_name()
+            cur_target = getattr(self.player, "target_name", self.player.device_name)
+            if pref != cur_target:
                 self.player.stop()
-                self.player = SpeakerPlayer()
+                self.player = SpeakerPlayer(target_device_name=pref)
         except Exception:
             pass
 
@@ -101,7 +136,7 @@ class PttService:
             if self.player is None:
                 # Open the speakers in a worker thread: device calls can block
                 # 100-500ms, which would otherwise freeze all video streams.
-                self.player = await asyncio.to_thread(SpeakerPlayer)
+                self.player = await asyncio.to_thread(self._open_speaker_player)
             elif self.frames % 25 == 0:
                 await asyncio.to_thread(self._ensure_current_output_device)
             self.mic_rate = mic_rate

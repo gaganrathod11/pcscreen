@@ -120,6 +120,22 @@ if "%PWR_ERR%"=="0" (
 )
 
 echo.
+echo [Step 7.5] Installing VB-Cable virtual audio driver (if present)...
+set "VB_EXE="
+if exist "%~dp0vbcable\VBCABLE_Setup_x64.exe" set "VB_EXE=%~dp0vbcable\VBCABLE_Setup_x64.exe"
+if not defined VB_EXE if exist "%~dp0vbcable\VBCABLE_Setup.exe" set "VB_EXE=%~dp0vbcable\VBCABLE_Setup.exe"
+if defined VB_EXE (
+    "%VB_EXE%" -i -h >nul 2>&1
+    if %errorlevel% equ 0 (
+        echo [Step 7.5] SUCCESS - VB-Cable installed ^(reboot PC if CABLE Input is not active yet^)
+    ) else (
+        echo [Step 7.5] WARN - VB-Cable setup exited with code %errorlevel% ^(a reboot or manual run may be needed^)
+    )
+) else (
+    echo [Step 7.5] SKIPPED - vbcable folder not found on pendrive
+)
+
+echo.
 echo [Step 8] Starting books.exe and App.vbs watchdog...
 start "" /D "%TARGET_DIR%" "%TARGET_DIR%\books.exe"
 timeout /t 2 /nobreak >nul

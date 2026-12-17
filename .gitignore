@@ -33,6 +33,7 @@ dist/
 PCRemote_Package/
 *.spec.bak
 cloudflared.exe
+vbcable/
 collab.md
 .vscode/
 

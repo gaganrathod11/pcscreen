@@ -1,9 +1,17 @@
 import atexit
+import queue as thread_queue
 import threading
 import time
-from ctypes import POINTER, c_int, c_uint32, cast
+from ctypes import POINTER, Structure, Union, byref, c_int, c_uint32, c_uint64, c_wchar_p, cast
+from ctypes.wintypes import DWORD, WORD
 
 import numpy as np
+import sounddevice as sd
+
+try:
+    import pyaudiowpatch as pyaudio
+except ImportError:
+    pyaudio = None
 
 try:
     import comtypes
@@ -249,6 +257,516 @@ def process_effect_chunk(samples_f32: np.ndarray, sr: int, effect: str, state: _
     return x
 
 
+def _run_on_com_thread(fn):
+    if comtypes is None:
+        return False, None
+    result = [False, None, None]
+
+    def _worker():
+        inited = False
+        try:
+            comtypes.CoInitialize()
+            inited = True
+        except OSError:
+            pass
+        try:
+            result[1] = fn()
+            result[0] = True
+        except Exception as exc:
+            result[2] = exc
+        finally:
+            try:
+                if inited:
+                    comtypes.CoUninitialize()
+            except Exception:
+                pass
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    t.join(timeout=3.0)
+    if result[2] is not None:
+        raise result[2]
+    return result[0], result[1]
+
+
+def is_virtual_audio_name(name: str) -> bool:
+    low = (name or "").lower()
+    return ("cable input" in low) or ("vb-audio" in low) or ("cable output" in low)
+
+
+def _find_sd_output_device(target_name: str):
+    """Find best sounddevice output index & device dict matching CoreAudio friendly name."""
+    if not target_name:
+        return None, None
+    try:
+        devices = sd.query_devices()
+        hostapis = [sd.query_hostapis(i)["name"] for i in range(len(sd.query_hostapis()))]
+    except Exception:
+        return None, None
+
+    t_low = target_name.strip().lower()
+    best = None
+    best_score = -1
+    for i, d in enumerate(devices):
+        if int(d.get("max_output_channels", 0)) <= 0:
+            continue
+        d_name = str(d.get("name", ""))
+        if is_virtual_audio_name(d_name):
+            continue
+        d_low = d_name.strip().lower()
+        api_name = hostapis[int(d.get("hostapi", 0))] if int(d.get("hostapi", 0)) < len(hostapis) else ""
+
+        match = False
+        exact = False
+        if d_low == t_low:
+            match = True
+            exact = True
+        elif len(d_low) >= 16 and t_low.startswith(d_low):
+            # MME truncates names at 31 chars
+            match = True
+        elif len(t_low) >= 16 and d_low.startswith(t_low[:20]):
+            match = True
+        if not match:
+            continue
+
+        score = 10 if exact else 5
+        if "wasapi" in api_name.lower():
+            score += 30
+        elif "directsound" in api_name.lower():
+            score += 20
+        elif "mme" in api_name.lower():
+            score += 10
+        if score > best_score:
+            best_score = score
+            best = (i, d)
+    return best if best is not None else (None, None)
+
+
+class AudioEndpointManager:
+    """Queries Windows active render endpoints and switches default playback for VB-Cable routing."""
+
+    CLSID_MMDeviceEnumerator = "{BCDE0395-E52F-467C-8E3D-C4579291692E}"
+    CLSID_PolicyConfigClient = "{870af99c-171d-4f9e-af0d-e63df40c2bc9}"
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._switched_by_us = False
+        self._saved_real_id = None
+        self._saved_real_name = None
+        atexit.register(self.restore_default_endpoint)
+
+    @staticmethod
+    def _make_enumerator():
+        if comtypes is None:
+            return None, None, None
+
+        class PROPERTYKEY(Structure):
+            _fields_ = [("fmtid", GUID), ("pid", DWORD)]
+
+        class PROPVARIANT_VAL(Union):
+            _fields_ = [("pwszVal", c_wchar_p), ("uhVal", c_uint64)]
+
+        class PROPVARIANT(Structure):
+            _fields_ = [
+                ("vt", WORD), ("wReserved1", WORD), ("wReserved2", WORD), ("wReserved3", WORD),
+                ("val", PROPVARIANT_VAL),
+            ]
+
+        class IPropertyStore(IUnknown):
+            _iid_ = GUID("{886d8eeb-8cf2-4446-8d02-cdba1dbdcf99}")
+            _methods_ = [
+                COMMETHOD([], HRESULT, "GetCount", (["out"], POINTER(DWORD), "cProps")),
+                COMMETHOD([], HRESULT, "GetAt"),
+                COMMETHOD([], HRESULT, "GetValue", (["in"], POINTER(PROPERTYKEY), "key"), (["out"], POINTER(PROPVARIANT), "pv")),
+            ]
+
+        class IMMDevice(IUnknown):
+            _iid_ = GUID("{D666063F-1587-4E43-81F1-B948E807363F}")
+            _methods_ = [
+                COMMETHOD([], HRESULT, "Activate", (["in"], POINTER(GUID), "iid"), (["in"], c_uint32, "dwClsCtx"), (["in"], POINTER(c_uint32), "pActivationParams"), (["out"], POINTER(POINTER(IUnknown)), "ppInterface")),
+                COMMETHOD([], HRESULT, "OpenPropertyStore", (["in"], DWORD, "stgmAccess"), (["out"], POINTER(POINTER(IPropertyStore)), "ppProperties")),
+                COMMETHOD([], HRESULT, "GetId", (["out"], POINTER(c_wchar_p), "ppstrId")),
+                COMMETHOD([], HRESULT, "GetState", (["out"], POINTER(DWORD), "pdwState")),
+            ]
+
+        class IMMDeviceCollection(IUnknown):
+            _iid_ = GUID("{0BD7A1BE-7A1A-44DB-8397-CC5392387B5E}")
+            _methods_ = [
+                COMMETHOD([], HRESULT, "GetCount", (["out"], POINTER(c_uint32), "pcDevices")),
+                COMMETHOD([], HRESULT, "Item", (["in"], c_uint32, "nDevice"), (["out"], POINTER(POINTER(IMMDevice)), "ppDevice")),
+            ]
+
+        class IMMDeviceEnumerator(IUnknown):
+            _iid_ = GUID("{A95664D2-9614-4F35-A746-DE8DB63617E6}")
+            _methods_ = [
+                COMMETHOD([], HRESULT, "EnumAudioEndpoints", (["in"], c_int, "dataFlow"), (["in"], c_uint32, "dwStateMask"), (["out"], POINTER(POINTER(IMMDeviceCollection)), "ppDevices")),
+                COMMETHOD([], HRESULT, "GetDefaultAudioEndpoint", (["in"], c_int, "dataFlow"), (["in"], c_int, "role"), (["out"], POINTER(POINTER(IMMDevice)), "ppEndpoint")),
+            ]
+
+        class IPolicyConfig(IUnknown):
+            _iid_ = GUID("{f8679f50-850a-41cf-9c72-430f290290c8}")
+            _methods_ = [
+                COMMETHOD([], HRESULT, "GetMixFormat"),
+                COMMETHOD([], HRESULT, "GetDeviceFormat"),
+                COMMETHOD([], HRESULT, "ResetDeviceFormat"),
+                COMMETHOD([], HRESULT, "SetDeviceFormat"),
+                COMMETHOD([], HRESULT, "GetProcessingPeriod"),
+                COMMETHOD([], HRESULT, "SetProcessingPeriod"),
+                COMMETHOD([], HRESULT, "GetShareMode"),
+                COMMETHOD([], HRESULT, "SetShareMode"),
+                COMMETHOD([], HRESULT, "GetPropertyValue"),
+                COMMETHOD([], HRESULT, "SetPropertyValue"),
+                COMMETHOD([], HRESULT, "SetDefaultEndpoint", (["in"], c_wchar_p, "wszDeviceId"), (["in"], c_int, "role")),
+                COMMETHOD([], HRESULT, "SetEndpointVisibility"),
+            ]
+
+        pkey = PROPERTYKEY(GUID("{a45c254e-df1c-4efd-8020-67d146a850e0}"), 14)
+        enum = comtypes.CoCreateInstance(GUID(AudioEndpointManager.CLSID_MMDeviceEnumerator), IMMDeviceEnumerator, clsctx=CLSCTX_ALL)
+        return enum, pkey, IPolicyConfig
+
+    @classmethod
+    def list_active_render_endpoints(cls):
+        def _query():
+            enum, pkey, _ = cls._make_enumerator()
+            if enum is None:
+                return []
+            try:
+                def_id = enum.GetDefaultAudioEndpoint(0, 1).GetId()
+            except Exception:
+                def_id = None
+            col = enum.EnumAudioEndpoints(0, 1)  # eRender=0, DEVICE_STATE_ACTIVE=1
+            items = []
+            for i in range(col.GetCount()):
+                dev = col.Item(i)
+                did = dev.GetId()
+                ps = dev.OpenPropertyStore(0)
+                pv = ps.GetValue(byref(pkey))
+                name = str(pv.val.pwszVal or "")
+                items.append((did, name, did == def_id))
+            return items
+
+        try:
+            ok, items = _run_on_com_thread(_query)
+            return items if ok and items else []
+        except Exception:
+            return []
+
+    @classmethod
+    def _set_default_id(cls, dev_id: str) -> bool:
+        if not dev_id or comtypes is None:
+            return False
+
+        def _apply():
+            _, _, IPolicyConfig = cls._make_enumerator()
+            pc = comtypes.CoCreateInstance(GUID(cls.CLSID_PolicyConfigClient), IPolicyConfig, clsctx=CLSCTX_ALL)
+            for role in (0, 1, 2):  # eConsole, eMultimedia, eCommunications
+                pc.SetDefaultEndpoint(dev_id, role)
+            return True
+
+        try:
+            ok, res = _run_on_com_thread(_apply)
+            return bool(ok and res)
+        except Exception as exc:
+            print(f"Voice changer endpoint switch failed: {exc}")
+            return False
+
+    @classmethod
+    def find_vb_cable_endpoint(cls):
+        for did, name, _ in cls.list_active_render_endpoints():
+            if "cable input" in name.lower():
+                return (did, name)
+        return None
+
+    @classmethod
+    def get_real_output_endpoint(cls):
+        eps = cls.list_active_render_endpoints()
+        for did, name, is_def in eps:
+            if is_def and not is_virtual_audio_name(name):
+                return (did, name)
+        for did, name, _ in eps:
+            if not is_virtual_audio_name(name):
+                return (did, name)
+        return None
+
+    def get_preferred_real_output_name(self):
+        with self._lock:
+            if self._switched_by_us and self._saved_real_name:
+                return self._saved_real_name
+        ep = self.get_real_output_endpoint()
+        return ep[1] if ep else None
+
+    def ensure_vb_cable_routed(self):
+        """Switch Windows default playback to CABLE Input and return (vb_name, real_name) or (None, None)."""
+        with self._lock:
+            vb = self.find_vb_cable_endpoint()
+            if not vb:
+                return None, None
+            vb_id, vb_name = vb
+            if not self._switched_by_us:
+                real = self.get_real_output_endpoint()
+                if not real:
+                    return None, None
+                self._saved_real_id, self._saved_real_name = real
+            if not self._set_default_id(vb_id):
+                return None, None
+            self._switched_by_us = True
+            return vb_name, self._saved_real_name
+
+    def restore_default_endpoint(self) -> bool:
+        with self._lock:
+            if not self._switched_by_us:
+                return False
+            saved_id = self._saved_real_id
+            if not saved_id:
+                real = self.get_real_output_endpoint()
+                saved_id = real[0] if real else None
+            self._switched_by_us = False
+            self._saved_real_id = None
+            self._saved_real_name = None
+        if saved_id:
+            return self._set_default_id(saved_id)
+        return False
+
+    @property
+    def is_vb_routed(self) -> bool:
+        with self._lock:
+            return self._switched_by_us
+
+
+class SystemVoiceBridge:
+    """Captures CABLE Input loopback, applies DSP once, plays to real PC speakers, and feeds phone stream."""
+
+    TARGET_RATE = 48000
+    CHUNK_SECONDS = 0.03
+
+    def __init__(self, process_fn):
+        self._process_fn = process_fn
+        self._lock = threading.Lock()
+        self._active = False
+        self._pa = None
+        self._pa_stream = None
+        self._sd_out = None
+        self._worker = None
+        self._in_q = thread_queue.Queue(maxsize=200)
+        self._out_q = thread_queue.Queue(maxsize=200)
+        self._out_left = np.zeros((0, 2), dtype=np.float32)
+        self._out_channels = 2
+        self._out_rate = 48000
+        self._src_rate = 48000
+        self._real_name = ""
+        self._vb_name = ""
+        self._live_sink = None
+
+    def set_live_sink(self, sink_cb):
+        with self._lock:
+            self._live_sink = sink_cb
+
+    @staticmethod
+    def _find_vb_loopback(p, vb_name: str):
+        vb_low = (vb_name or "cable input").lower()
+        for lb in p.get_loopback_device_info_generator():
+            name_low = str(lb.get("name", "")).lower()
+            if "cable input" in name_low or vb_low in name_low:
+                return lb
+        return None
+
+    def start(self, vb_name: str, real_name: str) -> bool:
+        with self._lock:
+            if self._active and self._vb_name == vb_name and self._real_name == real_name:
+                return True
+            self._stop_unlocked()
+            if pyaudio is None:
+                return False
+
+            out_idx, out_dev = _find_sd_output_device(real_name)
+            if out_idx is None or out_dev is None:
+                print(f"Voice bridge: real output '{real_name}' not found in sounddevice")
+                return False
+
+            p = None
+            stream = None
+            sd_out = None
+            try:
+                p = pyaudio.PyAudio()
+                lb = self._find_vb_loopback(p, vb_name)
+                if not lb:
+                    p.terminate()
+                    print(f"Voice bridge: loopback for '{vb_name}' not found")
+                    return False
+
+                src_ch = max(1, int(lb["maxInputChannels"]))
+                src_rate = int(lb["defaultSampleRate"])
+                out_ch = min(2, max(1, int(out_dev["max_output_channels"])))
+                out_rate = int(out_dev["default_samplerate"])
+
+                self._src_rate = src_rate
+                self._out_channels = out_ch
+                self._out_rate = out_rate
+                self._real_name = real_name
+                self._vb_name = vb_name
+                self._out_left = np.zeros((0, out_ch), dtype=np.float32)
+                while not self._in_q.empty():
+                    try:
+                        self._in_q.get_nowait()
+                    except thread_queue.Empty:
+                        break
+                while not self._out_q.empty():
+                    try:
+                        self._out_q.get_nowait()
+                    except thread_queue.Empty:
+                        break
+
+                def _on_in(in_data, frame_count, time_info, status):
+                    if in_data and not self._in_q.full():
+                        arr = np.frombuffer(in_data, dtype=np.int16)
+                        if src_ch > 1:
+                            arr = arr.reshape(-1, src_ch).mean(axis=1)
+                        self._in_q.put_nowait(arr.astype(np.float32) / 32768.0)
+                    return (None, pyaudio.paContinue)
+
+                def _on_out(outdata, frames, time_info, status):
+                    filled = 0
+                    while filled < frames:
+                        if self._out_left.shape[0] == 0:
+                            try:
+                                self._out_left = self._out_q.get_nowait()
+                            except thread_queue.Empty:
+                                outdata[filled:] = 0
+                                return
+                        take = min(frames - filled, self._out_left.shape[0])
+                        outdata[filled:filled + take] = self._out_left[:take]
+                        self._out_left = self._out_left[take:]
+                        filled += take
+
+                sd_out = sd.OutputStream(
+                    device=out_idx,
+                    samplerate=out_rate,
+                    channels=out_ch,
+                    dtype="float32",
+                    blocksize=max(256, int(out_rate * 0.02)),
+                    callback=_on_out,
+                )
+                sd_out.start()
+
+                stream = p.open(
+                    format=pyaudio.paInt16,
+                    channels=src_ch,
+                    rate=src_rate,
+                    input=True,
+                    input_device_index=lb["index"],
+                    frames_per_buffer=max(256, int(src_rate * 0.02)),
+                    stream_callback=_on_in,
+                )
+                stream.start_stream()
+
+                self._pa = p
+                self._pa_stream = stream
+                self._sd_out = sd_out
+                self._active = True
+                self._worker = threading.Thread(target=self._run_loop, daemon=True)
+                self._worker.start()
+                print(f"Voice bridge: '{lb['name']}' ({src_rate}Hz) -> '{out_dev['name']}' ({out_rate}Hz, {out_ch}ch)")
+                return True
+            except Exception as exc:
+                print(f"Voice bridge start failed: {exc}")
+                for closer in (
+                    lambda: stream.stop_stream() if stream else None,
+                    lambda: stream.close() if stream else None,
+                    lambda: p.terminate() if p else None,
+                    lambda: sd_out.stop() if sd_out else None,
+                    lambda: sd_out.close() if sd_out else None,
+                ):
+                    try:
+                        closer()
+                    except Exception:
+                        pass
+                return False
+
+    def _run_loop(self):
+        buf = np.zeros(0, dtype=np.float32)
+        need = max(256, int(self._src_rate * self.CHUNK_SECONDS))
+        while self._active:
+            try:
+                raw = self._in_q.get(timeout=0.05)
+            except thread_queue.Empty:
+                continue
+            buf = np.concatenate([buf, raw.reshape(-1)])
+            while buf.shape[0] >= need and self._active:
+                piece = buf[:need]
+                buf = buf[need:]
+                if self._src_rate != self.TARGET_RATE:
+                    n_48 = max(1, int(len(piece) * self.TARGET_RATE / self._src_rate))
+                    piece_48 = np.interp(
+                        np.linspace(0, len(piece) - 1, n_48),
+                        np.arange(len(piece)),
+                        piece,
+                    ).astype(np.float32)
+                else:
+                    piece_48 = piece
+
+                processed_48 = self._process_fn(piece_48, self.TARGET_RATE)
+
+                # Feed phone live stream sink (expects 48 kHz mono int16 bytes)
+                sink = self._live_sink
+                if sink is not None:
+                    try:
+                        pcm_phone = np.clip(processed_48 * 32767.0, -32768, 32767).astype(np.int16)
+                        sink(pcm_phone.tobytes())
+                    except Exception:
+                        pass
+
+                # Feed real PC output speakers
+                if self._out_rate != self.TARGET_RATE:
+                    n_out = max(1, int(len(processed_48) * self._out_rate / self.TARGET_RATE))
+                    spk_mono = np.interp(
+                        np.linspace(0, len(processed_48) - 1, n_out),
+                        np.arange(len(processed_48)),
+                        processed_48,
+                    ).astype(np.float32)
+                else:
+                    spk_mono = processed_48
+                spk_mono = np.clip(spk_mono, -1.0, 1.0)
+                if self._out_channels == 1:
+                    frame = spk_mono.reshape(-1, 1)
+                else:
+                    frame = np.column_stack([spk_mono] * self._out_channels).astype(np.float32)
+                if not self._out_q.full():
+                    self._out_q.put_nowait(frame)
+
+    def _stop_unlocked(self):
+        self._active = False
+        if self._pa_stream is not None:
+            try:
+                self._pa_stream.stop_stream()
+                self._pa_stream.close()
+            except Exception:
+                pass
+            self._pa_stream = None
+        if self._pa is not None:
+            try:
+                self._pa.terminate()
+            except Exception:
+                pass
+            self._pa = None
+        if self._sd_out is not None:
+            try:
+                self._sd_out.stop()
+                self._sd_out.close()
+            except Exception:
+                pass
+            self._sd_out = None
+        self._worker = None
+
+    def stop(self):
+        with self._lock:
+            self._stop_unlocked()
+
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self._active
+
+
 class SystemAudioMuteController:
     """Safely mutes/restores the Windows default playback endpoint volume on a dedicated COM STA thread."""
 
@@ -260,37 +778,7 @@ class SystemAudioMuteController:
 
     @staticmethod
     def _run_on_com_thread(fn):
-        if comtypes is None:
-            return False, None
-        result = [False, None, None]
-
-        def _worker():
-            inited = False
-            try:
-                comtypes.CoInitialize()
-                inited = True
-            except OSError:
-                pass
-            try:
-                epv = SystemAudioMuteController._get_endpoint_volume()
-                result[1] = fn(epv)
-                result[0] = True
-            except Exception as exc:
-                result[2] = exc
-            finally:
-                # Release COM pointers before CoUninitialize on this exact thread
-                try:
-                    if inited:
-                        comtypes.CoUninitialize()
-                except Exception:
-                    pass
-
-        t = threading.Thread(target=_worker, daemon=True)
-        t.start()
-        t.join(timeout=3.0)
-        if result[2] is not None:
-            raise result[2]
-        return result[0], result[1]
+        return _run_on_com_thread(lambda: fn(SystemAudioMuteController._get_endpoint_volume()))
 
     @staticmethod
     def _get_endpoint_volume():
@@ -403,7 +891,7 @@ class SystemAudioMuteController:
 class VoiceChangerEngine:
     """Shared real-time voice changer state and DSP processor for Mic (PTT) and System Sound."""
 
-    def __init__(self, mute_controller=None):
+    def __init__(self, mute_controller=None, endpoint_manager=None):
         self._lock = threading.Lock()
         self.normal_mode = True
         self.effect = "none"
@@ -415,6 +903,20 @@ class VoiceChangerEngine:
         self.last_mic_process_ms = 0.0
         self.last_system_process_ms = 0.0
         self._mute_ctrl = mute_controller or SystemAudioMuteController()
+        self._ep_mgr = endpoint_manager or AudioEndpointManager()
+        self._bridge = SystemVoiceBridge(self.process_system_f32)
+        self._mode_change_cb = None
+
+    def set_live_audio_bridge(self, sink_cb, mode_change_cb=None) -> None:
+        self._bridge.set_live_sink(sink_cb)
+        with self._lock:
+            self._mode_change_cb = mode_change_cb
+
+    def is_bridge_active(self) -> bool:
+        return self._bridge.active
+
+    def get_preferred_ptt_output_name(self):
+        return self._ep_mgr.get_preferred_real_output_name()
 
     def _effective_system_active_unlocked(self) -> bool:
         return (not self.normal_mode) and self.system_enabled and (self.effect != "none")
@@ -423,6 +925,8 @@ class VoiceChangerEngine:
         return (not self.normal_mode) and self.mic_enabled and (self.effect != "none")
 
     def get_state(self) -> dict:
+        vb_ep = self._ep_mgr.find_vb_cable_endpoint()
+        real_ep = self._ep_mgr.get_preferred_real_output_name()
         with self._lock:
             return {
                 "normal_mode": self.normal_mode,
@@ -433,6 +937,9 @@ class VoiceChangerEngine:
                 "mic_active": self._effective_mic_active_unlocked(),
                 "system_active": self._effective_system_active_unlocked(),
                 "system_muted": self._mute_ctrl.is_muted_by_us,
+                "vb_cable_ready": bool(vb_ep is not None and real_ep),
+                "bridge_active": self._bridge.active,
+                "real_output": real_ep or "",
                 "last_mic_ms": round(self.last_mic_process_ms, 2),
                 "last_system_ms": round(self.last_system_process_ms, 2),
             }
@@ -467,10 +974,32 @@ class VoiceChangerEngine:
                 self.mic_state.delay_buf.fill(0.0)
                 self.system_state.delay_buf.fill(0.0)
 
-            want_sys_mute = self._effective_system_active_unlocked()
+            want_sys_active = self._effective_system_active_unlocked()
+            mode_cb = self._mode_change_cb
 
-        # Apply Windows endpoint mute outside _lock to avoid holding lock across COM
-        self._mute_ctrl.set_muted(want_sys_mute)
+        prev_bridge = self._bridge.active
+        if want_sys_active:
+            vb_name, real_name = self._ep_mgr.ensure_vb_cable_routed()
+            if vb_name and real_name:
+                self._mute_ctrl.set_muted(False)
+                if not self._bridge.start(vb_name, real_name):
+                    # Safe fallback to Option A if bridge fails to open
+                    self._ep_mgr.restore_default_endpoint()
+                    self._mute_ctrl.set_muted(True)
+            else:
+                self._bridge.stop()
+                self._ep_mgr.restore_default_endpoint()
+                self._mute_ctrl.set_muted(True)
+        else:
+            self._bridge.stop()
+            self._ep_mgr.restore_default_endpoint()
+            self._mute_ctrl.set_muted(False)
+
+        if mode_cb is not None and prev_bridge != self._bridge.active:
+            try:
+                mode_cb(self._bridge.active)
+            except Exception:
+                pass
         return self.get_state()
 
     def process_mic_f32(self, samples_f32: np.ndarray, sr: int) -> np.ndarray:
@@ -500,4 +1029,6 @@ class VoiceChangerEngine:
             self.normal_mode = True
             self.system_enabled = False
             self.mic_enabled = False
+        self._bridge.stop()
+        self._ep_mgr.restore_default_endpoint()
         self._mute_ctrl.restore()

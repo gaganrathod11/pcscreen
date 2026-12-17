@@ -836,7 +836,7 @@
               <button class="tbtn accent" onclick="openTerminal()">&gt;_ CMD</button>
               <button class="tbtn accent" onclick="openFiles()">📁 FILES</button>
               <button class="tbtn accent" onclick="openNetworks()">📡 NETWORKS</button>
-              <button class="tbtn accent" onclick="askPin('voice')">🎛️ VOICE</button>
+              <button class="tbtn accent" onclick="openVoiceModal()">🎛️ VOICE</button>
               <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
               <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
               <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -894,7 +894,7 @@
       <button class="tbtn accent" onclick="openTerminal()">&gt;_ CMD</button>
       <button class="tbtn accent" onclick="openFiles()">📁 FILES</button>
       <button class="tbtn accent" onclick="openNetworks()">📡 NETWORKS</button>
-      <button class="tbtn accent" onclick="askPin('voice')">🎛️ VOICE</button>
+      <button class="tbtn accent" onclick="openVoiceModal()">🎛️ VOICE</button>
       <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
       <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
       <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -1855,7 +1855,6 @@ function askPin(mode) {
       if (mode === 'terminal') openTerminal();
       if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
       if (mode === 'networks') { closeModal(); openNetworks(); }
-      if (mode === 'voice') { closeModal(); openVoiceModal(); }
       if (mode === 'rename_pc') { closeModal(); openRenamePc(); }
       if (mode === 'files') openFiles();
       if (mode === 'processes') openProcesses();
@@ -1916,7 +1915,7 @@ function openVoiceModal() {
   mountVoiceModal();
   $('voiceModal').classList.add('show');
   renderVoiceState();
-  wsSend({ action: 'voice_get', pin: '9999' });
+  wsSend({ action: 'voice_get' });
 }
 function closeVoiceModal() {
   $('voiceModal').classList.remove('show');
@@ -1924,7 +1923,7 @@ function closeVoiceModal() {
 function sendVoiceUpdate(patch) {
   Object.assign(voiceState, patch);
   renderVoiceState();
-  wsSend(Object.assign({ action: 'voice_set', pin: '9999' }, patch));
+  wsSend(Object.assign({ action: 'voice_set' }, patch));
 }
 function toggleVoiceNormalMode() {
   sendVoiceUpdate({ normal_mode: !voiceState.normal_mode });
@@ -1977,11 +1976,15 @@ function renderVoiceState() {
   if (st) {
     st.classList.remove('err');
     if (voiceState.normal_mode || voiceState.effect === 'none') {
-      st.textContent = 'BYPASS: Normal audio active (no effects applied).';
+      st.textContent = voiceState.vb_cable_ready
+        ? 'BYPASS: Normal audio active (VB-Cable ready).'
+        : 'BYPASS: Normal audio active (no effects applied).';
     } else {
       const dirs = [];
-      if (voiceState.mic_enabled) dirs.push('MIC -> PC Output');
-      if (voiceState.system_enabled) dirs.push('SYSTEM -> Muted PC + Changed Phone Stream');
+      if (voiceState.mic_enabled) dirs.push('MIC -> PC Speakers');
+      if (voiceState.system_enabled) {
+        dirs.push(voiceState.vb_cable_ready ? 'SYSTEM -> PC Speakers + Phone (VB-Cable)' : 'SYSTEM -> Muted PC + Phone (no VB-Cable)');
+      }
       st.textContent = 'ACTIVE [' + String(voiceState.effect).toUpperCase() + ']: ' + (dirs.length ? dirs.join(' | ') : 'Select MIC or SYSTEM SOUND above');
     }
   }
