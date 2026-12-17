@@ -1,6 +1,7 @@
 package com.pcscreen.app
 
 import com.pcscreen.app.data.DeviceEntry
+import com.pcscreen.app.data.DeviceListHelper
 import com.pcscreen.app.data.TunnelUrlHelper
 import com.pcscreen.app.data.UpdateChecker
 import org.junit.Assert.assertEquals
@@ -76,5 +77,38 @@ class DeviceModelsUnitTest {
 
         assertEquals(4, UpdateChecker.parseTagVersionNumber("v4"))
         assertEquals(0, UpdateChecker.parseTagVersionNumber(""))
+    }
+
+    @Test
+    fun deduplicatesSameNameDevicesKeepingMostRecentLastSeen() {
+        val now = 2000L
+        val oldDead = DeviceEntry(
+            id = "old_1",
+            name = "Office-PC",
+            agentUid = "uid",
+            tunnelUrl = "https://old.trycloudflare.com",
+            lastSeen = 1000L,
+            online = false,
+            agentVersion = "10.0",
+            platform = "Windows 10",
+        )
+        val newerLive = oldDead.copy(
+            id = "new_2",
+            name = "office-pc",
+            tunnelUrl = "https://new.trycloudflare.com",
+            lastSeen = 1990L,
+            online = true,
+        )
+        val otherPc = oldDead.copy(
+            id = "home_3",
+            name = "Home-Laptop",
+            tunnelUrl = "https://home.trycloudflare.com",
+            lastSeen = 1500L,
+            online = false,
+        )
+        val result = DeviceListHelper.deduplicateByName(listOf(oldDead, otherPc, newerLive), now)
+        assertEquals(2, result.size)
+        assertEquals("new_2", result[0].id)
+        assertEquals("home_3", result[1].id)
     }
 }

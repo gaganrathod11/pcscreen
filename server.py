@@ -4252,9 +4252,7 @@ async def control_websocket(websocket: WebSocket):
                     voice_changer.update_state,
                     normal_mode=msg.get("normal_mode"),
                     effect=msg.get("effect"),
-                    mic_enabled=msg.get("mic_enabled"),
-                    system_enabled=msg.get("system_enabled"),
-                    mic_echo_to_phone=msg.get("mic_echo_to_phone"),
+                    system_sound=msg.get("system_sound"),
                 )
                 if getattr(websocket, "client_state", None) is None or websocket.client_state.name == "CONNECTED":
                     await websocket.send_text(json.dumps({"voice_state": v_res}))
@@ -4516,103 +4514,175 @@ async def ptt_audio(request: Request):
     rate = int(request.query_params.get("rate", "16000"))
     if len(data) > 0: await ptt.handle_audio(data, rate)
     return {"ok": True}
-    import threading
+
+import threading
 import socket
 import re
 import ssl
 import urllib.request
 import urllib.parse
 
+_SERVER_START_MONO = time.perf_counter()
+_TUNNEL_TARGET_PORT = 8000
+
+
 def run_telegram_tunnel():
     global _telegram_tunnel_process
-    if _telegram_tunnel_stop.wait(2):
+    if _telegram_tunnel_stop.wait(0.3):
         return
     PC_NAME = _get_device_name()
 
-    log_file = open(os.path.join(APP_DIR, "tunnel_log.txt"), "a", buffering=1)
+    log_path = os.path.join(APP_DIR, "tunnel_log.txt")
+    try:
+        if os.path.exists(log_path) and os.path.getsize(log_path) > 2 * 1024 * 1024:
+            bak_path = log_path + ".1"
+            try:
+                if os.path.exists(bak_path):
+                    os.remove(bak_path)
+            except OSError:
+                pass
+            try:
+                os.replace(log_path, bak_path)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+    log_file = open(log_path, "a", buffering=1, encoding="utf-8", errors="ignore")
+    log_lock = threading.Lock()
     TOKEN, CHAT_ID = _load_telegram_config()
     CLOUDFLARED = os.path.join(APP_DIR, "cloudflared.exe")
     URL_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
-    
+
     TG_CONTEXT = ssl.create_default_context()
     TG_CONTEXT.check_hostname = False
     TG_CONTEXT.verify_mode = ssl.CERT_NONE
     NO_WINDOW = subprocess.CREATE_NO_WINDOW
 
-    def send_telegram(text):
+    def _tlog(msg: str) -> None:
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        dt = time.perf_counter() - _SERVER_START_MONO
+        with log_lock:
+            try:
+                log_file.write(f"[{ts}] [+{dt:.2f}s] {msg}\n")
+                log_file.flush()
+            except OSError:
+                pass
+
+    def send_telegram(text, label="tg"):
         if not TOKEN or not CHAT_ID:
             return
+        t0 = time.perf_counter()
         try:
             data = urllib.parse.urlencode({"chat_id": CHAT_ID, "text": text}).encode()
-            urllib.request.urlopen(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data=data, timeout=20, context=TG_CONTEXT)
-        except Exception:
-            pass
-
-    if not os.path.exists(CLOUDFLARED):
-        send_telegram("❌ [" + PC_NAME + "] error: cloudflared.exe is missing!")
-        return
-
-    log_file.write("Waiting for local server on port 8000 to be ready...\n")
-    server_ready = False
-    while not server_ready and not _telegram_tunnel_stop.is_set():
-        try:
-            with socket.create_connection(("127.0.0.1", 8000), timeout=2):
-                server_ready = True
-        except (OSError, ConnectionRefusedError):
-            _telegram_tunnel_stop.wait(2)
-
-    if _telegram_tunnel_stop.is_set():
-        return
-    log_file.write("Server is ready! Starting Cloudflare tunnel...\n")
-    send_telegram("🔄 [" + PC_NAME + "] restarted - tunnel starting...")
-
-    while not _telegram_tunnel_stop.is_set():
-        try:
-            proc = subprocess.Popen(
-                [CLOUDFLARED, "tunnel", "--url", "https://127.0.0.1:8000", "--no-tls-verify"],
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                encoding="utf-8", errors="ignore", creationflags=NO_WINDOW,
+            urllib.request.urlopen(
+                f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                data=data, timeout=20, context=TG_CONTEXT
             )
-        except OSError as exc:
-            log_file.write(f"Could not start cloudflared: {type(exc).__name__}: {exc}\n")
-            _telegram_tunnel_stop.wait(5)
-            continue
+            ms = int((time.perf_counter() - t0) * 1000)
+            _tlog(f"[TUNNEL-TIMING] {label}_sent ok ({ms} ms)")
+        except Exception as exc:
+            ms = int((time.perf_counter() - t0) * 1000)
+            _tlog(f"[TUNNEL-TIMING] {label}_failed ({ms} ms): {type(exc).__name__}: {exc}")
 
-        with _telegram_tunnel_process_lock:
-            _telegram_tunnel_process = proc
-            stopping = _telegram_tunnel_stop.is_set()
-        if stopping:
-            proc.terminate()
+    def send_telegram_async(text, label="tg"):
+        threading.Thread(target=send_telegram, args=(text, label), daemon=True).start()
 
-        log_file.write(f"Started cloudflared process pid={proc.pid}\n")
-        url = None
-        start_time = time.time()
-        for line in proc.stdout:
-            log_file.write(line)
-            if url is None:
-                m = URL_RE.search(line)
-                if m:
-                    url = m.group(0)
-                    _set_tunnel_url(url)
-                    send_telegram("✅ PCScreen is ONLINE on [" + PC_NAME + "]!\n\nOpen this link from anywhere:\n" + url)
-
-            if url is None and time.time() - start_time > 120:
-                send_telegram("⚠️ [" + PC_NAME + "] no link yet - checking...")
-                start_time = time.time()
-
-        exit_code = proc.wait()
-        _set_tunnel_url(None)
-        with _telegram_tunnel_process_lock:
-            if _telegram_tunnel_process is proc:
-                _telegram_tunnel_process = None
-        if _telegram_tunnel_stop.is_set():
-            log_file.write(f"cloudflared process pid={proc.pid} stopped during server shutdown (code {exit_code})\n")
+    try:
+        if not os.path.exists(CLOUDFLARED):
+            _tlog("[TUNNEL-TIMING] cloudflared.exe missing!")
+            send_telegram("❌ [" + PC_NAME + "] error: cloudflared.exe is missing!", label="tg_missing")
             return
-        log_file.write(
-            f"cloudflared process pid={proc.pid} exited with code {exit_code} "
-            f"(0x{exit_code & 0xFFFFFFFF:08X}); restarting in 5 seconds...\n"
-        )
-        _telegram_tunnel_stop.wait(5)
+
+        _tlog(f"Waiting for local server on port {_TUNNEL_TARGET_PORT} to be ready...")
+        server_ready = False
+        while not server_ready and not _telegram_tunnel_stop.is_set():
+            try:
+                with socket.create_connection(("127.0.0.1", _TUNNEL_TARGET_PORT), timeout=1):
+                    server_ready = True
+            except (OSError, ConnectionRefusedError):
+                _telegram_tunnel_stop.wait(0.25)
+
+        if _telegram_tunnel_stop.is_set():
+            return
+        _tlog(f"[TUNNEL-TIMING] port_{_TUNNEL_TARGET_PORT}_ready; starting Cloudflare tunnel (--protocol http2)...")
+        send_telegram_async("🔄 [" + PC_NAME + "] restarted - tunnel starting...", label="tg_start")
+
+        attempt = 0
+        while not _telegram_tunnel_stop.is_set():
+            attempt += 1
+            spawn_t0 = time.perf_counter()
+            try:
+                proc = subprocess.Popen(
+                    [
+                        CLOUDFLARED, "tunnel",
+                        "--protocol", "http2",
+                        "--url", f"https://127.0.0.1:{_TUNNEL_TARGET_PORT}",
+                        "--no-tls-verify",
+                    ],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                    encoding="utf-8", errors="ignore", creationflags=NO_WINDOW,
+                )
+            except OSError as exc:
+                _tlog(f"Could not start cloudflared: {type(exc).__name__}: {exc}")
+                _telegram_tunnel_stop.wait(5)
+                continue
+
+            with _telegram_tunnel_process_lock:
+                _telegram_tunnel_process = proc
+                stopping = _telegram_tunnel_stop.is_set()
+            if stopping:
+                proc.terminate()
+
+            _tlog(f"[TUNNEL-TIMING] cloudflared_started pid={proc.pid} attempt={attempt} protocol=http2")
+            url = None
+            reg_logged = False
+            start_time = time.time()
+            for line in proc.stdout:
+                with log_lock:
+                    try:
+                        log_file.write(line)
+                    except OSError:
+                        pass
+                if url is None:
+                    m = URL_RE.search(line)
+                    if m:
+                        url = m.group(0)
+                        spawn_dt = time.perf_counter() - spawn_t0
+                        _tlog(f"[TUNNEL-TIMING] url_detected={url} (spawn_to_url={spawn_dt:.2f}s)")
+                        _set_tunnel_url(url)
+                        send_telegram_async(
+                            "✅ PCScreen is ONLINE on [" + PC_NAME + "]!\n\nOpen this link from anywhere:\n" + url,
+                            label="tg_online",
+                        )
+                if (not reg_logged) and ("Registered tunnel connection" in line):
+                    reg_logged = True
+                    spawn_dt = time.perf_counter() - spawn_t0
+                    _tlog(f"[TUNNEL-TIMING] tunnel_registered (spawn_to_reg={spawn_dt:.2f}s)")
+
+                if url is None and time.time() - start_time > 120:
+                    send_telegram_async("⚠️ [" + PC_NAME + "] no link yet - checking...", label="tg_slow")
+                    start_time = time.time()
+
+            exit_code = proc.wait()
+            run_dur = time.perf_counter() - spawn_t0
+            _set_tunnel_url(None)
+            with _telegram_tunnel_process_lock:
+                if _telegram_tunnel_process is proc:
+                    _telegram_tunnel_process = None
+            if _telegram_tunnel_stop.is_set():
+                _tlog(f"cloudflared process pid={proc.pid} stopped during server shutdown (code {exit_code}, uptime={run_dur:.1f}s)")
+                return
+            _tlog(
+                f"cloudflared process pid={proc.pid} exited unexpectedly (code {exit_code} / "
+                f"0x{exit_code & 0xFFFFFFFF:08X}, uptime={run_dur:.1f}s); restarting in 3 seconds..."
+            )
+            _telegram_tunnel_stop.wait(3)
+    finally:
+        try:
+            log_file.close()
+        except OSError:
+            pass
 
 
 async def stop_telegram_tunnel():

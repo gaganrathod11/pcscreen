@@ -933,9 +933,7 @@ class VoiceChangerEngine:
         self._lock = threading.Lock()
         self.normal_mode = True
         self.effect = "none"
-        self.mic_enabled = False
-        self.system_enabled = False
-        self.mic_echo_to_phone = False
+        self.system_sound = False
         self.mic_state = _EffectState()
         self.system_state = _EffectState()
         self.last_mic_process_ms = 0.0
@@ -961,24 +959,27 @@ class VoiceChangerEngine:
     def get_preferred_ptt_output_name(self):
         return self._ep_mgr.get_preferred_real_output_name()
 
+    def _effective_active_unlocked(self) -> bool:
+        return (not self.normal_mode) and (self.effect != "none")
+
     def _effective_system_active_unlocked(self) -> bool:
-        return (not self.normal_mode) and self.system_enabled and (self.effect != "none")
+        return self._effective_active_unlocked()
 
     def _effective_mic_active_unlocked(self) -> bool:
-        return (not self.normal_mode) and self.mic_enabled and (self.effect != "none")
+        return self._effective_active_unlocked()
 
     def get_state(self) -> dict:
         vb_ep = self._ep_mgr.find_vb_cable_endpoint()
         real_ep = self._ep_mgr.get_preferred_real_output_name()
         with self._lock:
+            eff_active = self._effective_active_unlocked()
             return {
                 "normal_mode": self.normal_mode,
                 "effect": self.effect,
-                "mic_enabled": self.mic_enabled,
-                "system_enabled": self.system_enabled,
-                "mic_echo_to_phone": self.mic_echo_to_phone,
-                "mic_active": self._effective_mic_active_unlocked(),
-                "system_active": self._effective_system_active_unlocked(),
+                "system_sound": self.system_sound,
+                "effect_active": eff_active,
+                "mic_active": eff_active,
+                "system_active": eff_active,
                 "system_muted": self._mute_ctrl.is_muted_by_us,
                 "vb_cable_ready": bool(vb_ep is not None and real_ep),
                 "bridge_active": self._bridge.active,
@@ -992,9 +993,7 @@ class VoiceChangerEngine:
         *,
         normal_mode=None,
         effect=None,
-        mic_enabled=None,
-        system_enabled=None,
-        mic_echo_to_phone=None,
+        system_sound=None,
     ) -> dict:
         with self._lock:
             prev_effect = self.effect
@@ -1005,12 +1004,8 @@ class VoiceChangerEngine:
                 if clean not in EFFECT_IDS:
                     return {"error": f"Unknown effect '{effect}'"}
                 self.effect = clean
-            if mic_enabled is not None:
-                self.mic_enabled = bool(mic_enabled)
-            if system_enabled is not None:
-                self.system_enabled = bool(system_enabled)
-            if mic_echo_to_phone is not None:
-                self.mic_echo_to_phone = bool(mic_echo_to_phone)
+            if system_sound is not None:
+                self.system_sound = bool(system_sound)
 
             if self.effect != prev_effect:
                 # Reset echo/phase tails softly when switching effect
@@ -1070,8 +1065,8 @@ class VoiceChangerEngine:
     def shutdown(self) -> None:
         with self._lock:
             self.normal_mode = True
-            self.system_enabled = False
-            self.mic_enabled = False
+            self.effect = "none"
+            self.system_sound = False
         self._bridge.stop()
         self._ep_mgr.restore_default_endpoint()
         self._mute_ctrl.restore()

@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pcscreen.app.BuildConfig
 import com.pcscreen.app.data.DeviceEntry
+import com.pcscreen.app.data.DeviceListHelper
 import com.pcscreen.app.data.DeviceRepository
 import com.pcscreen.app.data.InstallResult
 import com.pcscreen.app.data.UpdateChecker
@@ -89,6 +91,9 @@ fun DeviceListScreen(
     var renameTarget by remember { mutableStateOf<DeviceEntry?>(null) }
     var renameText by remember { mutableStateOf("") }
     var renameSaving by remember { mutableStateOf(false) }
+    var removeTarget by remember { mutableStateOf<DeviceEntry?>(null) }
+    var removeBusy by remember { mutableStateOf(false) }
+    var showLogoutConfirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         updateInfo = UpdateChecker.checkForUpdate()
@@ -205,7 +210,7 @@ fun DeviceListScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onSignOut) {
+                    IconButton(onClick = { showLogoutConfirm = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = "Sign out",
@@ -251,7 +256,10 @@ fun DeviceListScreen(
                         }
                     }
                     else -> {
-                        val devices = currentResult.getOrDefault(emptyList())
+                        val rawDevices = currentResult.getOrDefault(emptyList())
+                        val devices = remember(rawDevices, nowSeconds) {
+                            DeviceListHelper.deduplicateByName(rawDevices, nowSeconds)
+                        }
                         if (devices.isEmpty()) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
@@ -274,6 +282,9 @@ fun DeviceListScreen(
                                         onRenameClick = {
                                             renameTarget = device
                                             renameText = device.name
+                                        },
+                                        onRemoveClick = {
+                                            removeTarget = device
                                         },
                                     )
                                 }
@@ -379,6 +390,127 @@ fun DeviceListScreen(
             },
         )
     }
+
+    val removingDevice = removeTarget
+    if (removingDevice != null) {
+        AlertDialog(
+            onDismissRequest = { if (!removeBusy) removeTarget = null },
+            containerColor = TerminalColors.Surface,
+            titleContentColor = TerminalColors.Error,
+            textContentColor = TerminalColors.TextPrimary,
+            title = {
+                Text(
+                    text = "REMOVE DEVICE",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+            },
+            text = {
+                Text(
+                    text = "Remove ${removingDevice.name}?",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !removeBusy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TerminalColors.Error,
+                        contentColor = TerminalColors.Bg,
+                    ),
+                    onClick = {
+                        removeBusy = true
+                        scope.launch {
+                            val res = deviceRepository.removeDevice(removingDevice.id)
+                            removeBusy = false
+                            if (res.isSuccess) {
+                                val deletedName = removingDevice.name
+                                removeTarget = null
+                                Toast.makeText(context, "Removed $deletedName", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Remove failed: ${res.exceptionOrNull()?.message}",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = if (removeBusy) "..." else "YES",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !removeBusy,
+                    onClick = { removeTarget = null },
+                ) {
+                    Text(
+                        text = "CANCEL",
+                        color = TerminalColors.TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            },
+        )
+    }
+
+    if (showLogoutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirm = false },
+            containerColor = TerminalColors.Surface,
+            titleContentColor = TerminalColors.Accent,
+            textContentColor = TerminalColors.TextPrimary,
+            title = {
+                Text(
+                    text = "LOG OUT",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                )
+            },
+            text = {
+                Text(
+                    text = "Log out?",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                )
+            },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TerminalColors.Accent,
+                        contentColor = TerminalColors.Bg,
+                    ),
+                    onClick = {
+                        showLogoutConfirm = false
+                        onSignOut()
+                    },
+                ) {
+                    Text(
+                        text = "YES",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirm = false }) {
+                    Text(
+                        text = "CANCEL",
+                        color = TerminalColors.TextMuted,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -443,6 +575,7 @@ private fun DeviceCard(
     nowSeconds: Long,
     onClick: () -> Unit,
     onRenameClick: () -> Unit,
+    onRemoveClick: () -> Unit,
 ) {
     val ageSec = (nowSeconds - device.lastSeen).coerceAtLeast(0L)
     val ageLabel = when {
@@ -524,6 +657,17 @@ private fun DeviceCard(
                     imageVector = Icons.Filled.Edit,
                     contentDescription = "Rename ${device.name}",
                     tint = TerminalColors.Accent,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = onRemoveClick,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "Remove ${device.name}",
+                    tint = TerminalColors.Error,
                     modifier = Modifier.size(18.dp),
                 )
             }

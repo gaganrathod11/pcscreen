@@ -569,12 +569,14 @@
     position:relative;z-index:2;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;color:#86efac;
   }
   .voice-sec-title{font-size:10px;font-weight:700;letter-spacing:1.2px;color:#74887e;text-transform:uppercase;}
-  .voice-normal-btn{
-    width:100%;min-height:42px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:1px;
-    cursor:pointer;font-family:inherit;touch-action:manipulation;border:1px solid #22c55e;
-    background:rgba(34,197,94,.16);color:#4ade80;
+  .voice-mode-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .voice-mode-btn{
+    min-height:42px;padding:6px 10px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:.8px;
+    cursor:pointer;font-family:inherit;touch-action:manipulation;border:1px solid rgba(148,163,184,.3);
+    background:rgba(0,0,0,.45);color:#94a3b8;
   }
-  .voice-normal-btn.bypass-off{border-color:#fbbf24;background:rgba(251,191,36,.16);color:#fde68a;}
+  .voice-mode-btn.active.normal{border-color:#22c55e;background:rgba(34,197,94,.20);color:#86efac;}
+  .voice-mode-btn.active.effective{border-color:#fbbf24;background:rgba(251,191,36,.20);color:#fde68a;box-shadow:0 0 12px rgba(251,191,36,.2) inset;}
   .voice-effects-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:7px;}
   .voice-eff-btn{
     min-height:40px;padding:6px 8px;border-radius:6px;border:1px solid rgba(34,197,94,.3);
@@ -584,13 +586,14 @@
   .voice-eff-btn small{font-size:9px;font-weight:400;color:#74887e;}
   .voice-eff-btn.active{border-color:#22c55e;background:rgba(34,197,94,.22);color:#ecfdf5;box-shadow:0 0 10px rgba(34,197,94,.24) inset;}
   .voice-eff-btn.active small{color:#86efac;}
-  .voice-dir-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
-  .voice-dir-btn{
-    min-height:44px;padding:6px 10px;border-radius:7px;border:1px solid rgba(148,163,184,.35);
+  .voice-phone-btn{
+    width:100%;min-height:42px;padding:6px 10px;border-radius:7px;border:1px solid rgba(148,163,184,.35);
     background:rgba(15,23,42,.45);color:#cbd5e1;font-size:11px;font-weight:700;
     cursor:pointer;font-family:inherit;touch-action:manipulation;
   }
-  .voice-dir-btn.active{border-color:#22d3ee;background:rgba(34,211,238,.18);color:#67e8f9;}
+  .voice-phone-btn.active{border-color:#22d3ee;background:rgba(34,211,238,.18);color:#67e8f9;}
+  .voice-subhint{font-size:10px;color:#74887e;margin-top:4px;line-height:1.35;}
+  #voicePttBtn{margin-top:0;min-height:54px;}
   .voice-status{
     padding:8px 10px;border-radius:6px;border:1px dashed rgba(34,197,94,.3);
     background:rgba(0,0,0,.45);font-size:11px;color:#4ade80;line-height:1.4;
@@ -737,10 +740,13 @@
     <div class="voice-body">
       <div>
         <div class="voice-sec-title" style="margin-bottom:6px;">MODE</div>
-        <button id="voiceNormalBtn" class="voice-normal-btn" type="button" onclick="toggleVoiceNormalMode()">NORMAL MODE: ON (BYPASS)</button>
+        <div class="voice-mode-row">
+          <button id="voiceModeNormalBtn" class="voice-mode-btn normal active" type="button" onclick="setVoiceMode(true)">NORMAL</button>
+          <button id="voiceModeEffectiveBtn" class="voice-mode-btn effective" type="button" onclick="setVoiceMode(false)">EFFECTIVE</button>
+        </div>
       </div>
       <div>
-        <div class="voice-sec-title" style="margin-bottom:6px;">EFFECT PRESET (LIVE)</div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">EFFECT (APPLIES IMMEDIATELY ON PC)</div>
         <div class="voice-effects-grid" id="voiceEffectsGrid">
           <button type="button" class="voice-eff-btn active" data-eff="none" onclick="setVoiceEffect('none')">NONE<small>Clean</small></button>
           <button type="button" class="voice-eff-btn" data-eff="chipmunk" onclick="setVoiceEffect('chipmunk')">CHIPMUNK<small>Pitch 1.55x</small></button>
@@ -752,11 +758,14 @@
         </div>
       </div>
       <div>
-        <div class="voice-sec-title" style="margin-bottom:6px;">APPLY TO DIRECTIONS</div>
-        <div class="voice-dir-row">
-          <button id="voiceMicBtn" class="voice-dir-btn" type="button" onclick="toggleVoiceDirection('mic')">🎤 MIC: OFF</button>
-          <button id="voiceSysBtn" class="voice-dir-btn" type="button" onclick="toggleVoiceDirection('system')">🔊 SYSTEM SOUND: OFF</button>
-        </div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">PHONE AUDIO</div>
+        <button id="voicePhoneSysBtn" class="voice-phone-btn" type="button" onclick="toggleVoiceSystemSound()">🔊 SYSTEM SOUND: OFF</button>
+        <div class="voice-subhint">Phone only: ON streams PC audio (with active effect) to your phone.</div>
+      </div>
+      <div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">MIC TO PC SPEAKERS</div>
+        <button id="voicePttBtn" class="ptt" type="button">🎤 HOLD TO TALK</button>
+        <div class="voice-subhint">Plays on PC speakers only (with active effect) — silent on phone.</div>
       </div>
       <div class="voice-status" id="voiceStatus">Loading voice changer state...</div>
     </div>
@@ -1910,7 +1919,7 @@ function handlePcRenamedResult(res) {
     showOutput("PC RENAMED", note, null, { btn: 'OK', noFocus: true });
   }
 }
-let voiceState = { normal_mode: true, effect: 'none', mic_enabled: false, system_enabled: false };
+let voiceState = { normal_mode: true, effect: 'none', system_sound: false };
 function openVoiceModal() {
   mountVoiceModal();
   $('voiceModal').classList.add('show');
@@ -1925,23 +1934,28 @@ function sendVoiceUpdate(patch) {
   renderVoiceState();
   wsSend(Object.assign({ action: 'voice_set' }, patch));
 }
-function toggleVoiceNormalMode() {
-  sendVoiceUpdate({ normal_mode: !voiceState.normal_mode });
+function setVoiceMode(isNormal) {
+  sendVoiceUpdate({ normal_mode: !!isNormal });
 }
 function setVoiceEffect(eff) {
   sendVoiceUpdate({ effect: eff });
 }
-function toggleVoiceDirection(dir) {
-  if (dir === 'mic') {
-    sendVoiceUpdate({ mic_enabled: !voiceState.mic_enabled });
+async function toggleVoiceSystemSound() {
+  const nextSys = !voiceState.system_sound;
+  sendVoiceUpdate({ system_sound: nextSys });
+  if (nextSys) {
+    if (!liveActive || audioSource !== 'system' || streamMuted) {
+      streamMuted = false;
+      await setAudioSource('system');
+      if (!liveActive) await startLiveMic('system', false);
+      else updateLiveGain();
+    }
   } else {
-    const nextSys = !voiceState.system_enabled;
-    sendVoiceUpdate({ system_enabled: nextSys });
-    if (nextSys && !voiceState.normal_mode && voiceState.effect !== 'none' && (!liveActive || audioSource !== 'system')) {
-      setAudioSource('system');
-      startLiveMic('system', false);
+    if (liveActive && audioSource === 'system') {
+      await stopLiveMic();
     }
   }
+  renderVoiceState();
 }
 function handleVoiceState(res) {
   if (!res || typeof res !== 'object') return;
@@ -1954,38 +1968,32 @@ function handleVoiceState(res) {
   renderVoiceState();
 }
 function renderVoiceState() {
-  const nb = $('voiceNormalBtn');
-  if (nb) {
-    nb.classList.toggle('bypass-off', !voiceState.normal_mode);
-    nb.textContent = voiceState.normal_mode ? 'NORMAL MODE: ON (BYPASS)' : 'NORMAL MODE: OFF (EFFECT ACTIVE)';
-  }
+  const nBtn = $('voiceModeNormalBtn');
+  const eBtn = $('voiceModeEffectiveBtn');
+  if (nBtn) nBtn.classList.toggle('active', !!voiceState.normal_mode);
+  if (eBtn) eBtn.classList.toggle('active', !voiceState.normal_mode);
   document.querySelectorAll('#voiceEffectsGrid .voice-eff-btn').forEach(b => {
     b.classList.toggle('active', b.getAttribute('data-eff') === voiceState.effect);
   });
-  const mb = $('voiceMicBtn');
-  if (mb) {
-    mb.classList.toggle('active', !!voiceState.mic_enabled);
-    mb.textContent = '🎤 MIC: ' + (voiceState.mic_enabled ? 'ON' : 'OFF');
-  }
-  const sb = $('voiceSysBtn');
+  const sysOn = !!voiceState.system_sound || (liveActive && audioSource === 'system' && !streamMuted);
+  const sb = $('voicePhoneSysBtn');
   if (sb) {
-    sb.classList.toggle('active', !!voiceState.system_enabled);
-    sb.textContent = '🔊 SYSTEM SOUND: ' + (voiceState.system_enabled ? 'ON' : 'OFF');
+    sb.classList.toggle('active', sysOn);
+    sb.textContent = '🔊 SYSTEM SOUND: ' + (sysOn ? 'ON' : 'OFF');
   }
   const st = $('voiceStatus');
   if (st) {
     st.classList.remove('err');
-    if (voiceState.normal_mode || voiceState.effect === 'none') {
-      st.textContent = voiceState.vb_cable_ready
-        ? 'BYPASS: Normal audio active (VB-Cable ready).'
-        : 'BYPASS: Normal audio active (no effects applied).';
+    if (voiceState.normal_mode) {
+      st.textContent = voiceState.effect !== 'none'
+        ? 'NORMAL MODE: Original PC & phone audio (switch to EFFECTIVE to activate ' + String(voiceState.effect).toUpperCase() + ').'
+        : 'NORMAL MODE: Original PC & phone audio.';
+    } else if (voiceState.effect === 'none') {
+      st.textContent = 'EFFECTIVE MODE [NONE]: Original PC speakers' + (sysOn ? ' + Original phone stream' : ' (Phone silent)') + '.';
     } else {
-      const dirs = [];
-      if (voiceState.mic_enabled) dirs.push('MIC -> PC Speakers');
-      if (voiceState.system_enabled) {
-        dirs.push(voiceState.vb_cable_ready ? 'SYSTEM -> PC Speakers + Phone (VB-Cable)' : 'SYSTEM -> Muted PC + Phone (no VB-Cable)');
-      }
-      st.textContent = 'ACTIVE [' + String(voiceState.effect).toUpperCase() + ']: ' + (dirs.length ? dirs.join(' | ') : 'Select MIC or SYSTEM SOUND above');
+      const pcDesc = voiceState.vb_cable_ready ? 'PC Speakers ACTIVE' : 'PC Active (no VB-Cable)';
+      const phoneDesc = sysOn ? 'Phone ON (changed audio)' : 'Phone OFF';
+      st.textContent = 'EFFECTIVE [' + String(voiceState.effect).toUpperCase() + ']: ' + pcDesc + ' | ' + phoneDesc;
     }
   }
 }
@@ -4514,6 +4522,18 @@ async function toggleRecord(){
 }
 function stopRecording(){ if (!isRecording) return; isRecording = false; mediaRecorder.stop(); }
 
+function syncVoiceSystemToggle(on) {
+  const next = !!on;
+  if (voiceState.system_sound !== next) {
+    voiceState.system_sound = next;
+    renderVoiceState();
+    if (wsControl && wsControl.readyState === WebSocket.OPEN) {
+      wsControl.send(JSON.stringify({ action: 'voice_set', system_sound: next }));
+    }
+  } else {
+    renderVoiceState();
+  }
+}
 function updateAudioUI() {
   $('srcSystemBtn').classList.toggle('active', audioSource === 'system');
   $('srcMicBtn').classList.toggle('active', audioSource === 'mic');
@@ -4524,6 +4544,7 @@ function updateAudioUI() {
   const lbl = $('liveMicLabel');
   if (!liveActive) { lbl.textContent = audioSource === 'system' ? '🔊 LISTEN TO SYSTEM SOUND' : '🎧 LISTEN TO PC MIC'; }
   else { lbl.textContent = audioSource === 'system' ? '🔊 STOP SYSTEM SOUND' : '🎧 STOP PC MIC'; }
+  syncVoiceSystemToggle(liveActive && audioSource === 'system' && !streamMuted);
 }
 function updateLiveGain() {
   if (!liveGain || !liveCtx) return;
@@ -4632,6 +4653,13 @@ async function stopLiveMic(){
 
 let pttCtx = null, pttStream = null, pttMuted = true, sendQueue = [];
 const pttBtn = $('pttBtn');
+function syncPttButtons(talking) {
+  [$('pttBtn'), $('voicePttBtn')].forEach(b => {
+    if (!b) return;
+    b.classList.toggle('talking', !!talking);
+    b.textContent = talking ? '🔴 TRANSMITTING' : '🎤 HOLD TO TALK';
+  });
+}
 async function pttStartMic(){
   try {
     pttStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -4663,17 +4691,23 @@ async function sendLoop(){
 function stopPttMic(){
   pttMuted = true; sendQueue = [];
   updateLiveGain();
-  pttBtn.classList.remove('talking');
-  pttBtn.textContent = '🎤 HOLD TO TALK';
+  syncPttButtons(false);
   if (pttStream) { pttStream.getTracks().forEach(t => t.stop()); pttStream = null; }
   if (pttCtx) { pttCtx.close(); pttCtx = null; }
 }
-async function pttDown(){ if (!pttCtx) { if (!(await pttStartMic().catch(()=>false))) { showInput("Error", 'Mic permission needed', () => {}); return; } } pttMuted = false; updateLiveGain(); pttBtn.classList.add('talking'); pttBtn.textContent = '🔴 TRANSMITTING'; }
-function pttUp(){ pttMuted = true; sendQueue = []; updateLiveGain(); pttBtn.classList.remove('talking'); pttBtn.textContent = '🎤 HOLD TO TALK'; }
-pttBtn.addEventListener('touchstart', e => { e.preventDefault(); pttDown(); });
-pttBtn.addEventListener('touchend', e => { e.preventDefault(); pttUp(); });
-pttBtn.addEventListener('mousedown', pttDown);
-pttBtn.addEventListener('mouseup', pttUp);
+async function pttDown(){ if (!pttCtx) { if (!(await pttStartMic().catch(()=>false))) { showInput("Error", 'Mic permission needed', () => {}); return; } } pttMuted = false; updateLiveGain(); syncPttButtons(true); }
+function pttUp(){ pttMuted = true; sendQueue = []; updateLiveGain(); syncPttButtons(false); }
+function bindPttButton(el) {
+  if (!el) return;
+  el.addEventListener('touchstart', e => { e.preventDefault(); pttDown(); });
+  el.addEventListener('touchend', e => { e.preventDefault(); pttUp(); });
+  el.addEventListener('touchcancel', e => { e.preventDefault(); pttUp(); });
+  el.addEventListener('mousedown', pttDown);
+  el.addEventListener('mouseup', pttUp);
+  el.addEventListener('mouseleave', () => { if (!pttMuted) pttUp(); });
+}
+bindPttButton(pttBtn);
+bindPttButton($('voicePttBtn'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopPttMic(); });
 window.addEventListener('pagehide', stopPttMic);
 window.addEventListener('pageshow', restoreNetworksFromReturn);

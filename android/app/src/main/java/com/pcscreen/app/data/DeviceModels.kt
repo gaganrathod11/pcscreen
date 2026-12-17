@@ -56,3 +56,36 @@ object TunnelUrlHelper {
         return if (cleaned.isEmpty() || cleaned.none { it.isLetterOrDigit() }) fallback else cleaned
     }
 }
+
+object DeviceListHelper {
+    /**
+     * Groups devices by display name (case-insensitive, trimmed) and keeps only the most recent
+     * entry (highest lastSeen, tie-breaking by online status then id) without mutating Firebase.
+     */
+    fun deduplicateByName(devices: List<DeviceEntry>, nowEpochSeconds: Long): List<DeviceEntry> {
+        if (devices.size <= 1) return devices
+        val bestByName = LinkedHashMap<String, DeviceEntry>()
+        for (device in devices) {
+            val key = device.name.trim().lowercase().ifEmpty { device.id }
+            val existing = bestByName[key]
+            if (existing == null || isNewerEntry(device, existing, nowEpochSeconds)) {
+                bestByName[key] = device
+            }
+        }
+        return bestByName.values.sortedWith(
+            compareByDescending<DeviceEntry> { it.isOnlineAt(nowEpochSeconds) }
+                .thenByDescending { it.lastSeen }
+                .thenBy { it.name.lowercase() }
+        )
+    }
+
+    private fun isNewerEntry(candidate: DeviceEntry, current: DeviceEntry, nowEpochSeconds: Long): Boolean {
+        if (candidate.lastSeen != current.lastSeen) {
+            return candidate.lastSeen > current.lastSeen
+        }
+        val candOnline = candidate.isOnlineAt(nowEpochSeconds)
+        val currOnline = current.isOnlineAt(nowEpochSeconds)
+        if (candOnline != currOnline) return candOnline
+        return candidate.id > current.id
+    }
+}

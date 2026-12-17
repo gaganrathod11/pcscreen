@@ -64,14 +64,12 @@ class LiveMic:
                 self.device_rate = self.TARGET_RATE
                 self.device_channels = 1
                 self.chunks = {}
-                self.next_seq = 0
-                self.oldest_seq = 0
+                self.oldest_seq = self.next_seq
             else:
                 self._bridge_mode = False
                 self._buffer = np.zeros(0, dtype="float32")
                 self.chunks = {}
-                self.next_seq = 0
-                self.oldest_seq = 0
+                self.oldest_seq = self.next_seq
                 self._start_wasapi_loopback() or self._start_stereo_mix()
 
     def _find_stereo_mix(self):
@@ -227,7 +225,7 @@ class LiveMic:
 
     def pump(self):
         """Convert captured audio into numbered 48 kHz mono int16 chunks."""
-        if not self.device_rate:
+        if self._bridge_mode or not self.device_rate:
             return
         while True:
             try:

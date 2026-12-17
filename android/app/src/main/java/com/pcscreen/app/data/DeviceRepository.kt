@@ -88,4 +88,22 @@ class DeviceRepository {
                 }
         }
     }
+
+    suspend fun removeDevice(deviceId: String): Result<Unit> {
+        if (deviceId.isBlank()) {
+            return Result.failure(IllegalArgumentException("Invalid device ID"))
+        }
+        return suspendCancellableCoroutine { cont ->
+            getDatabase()
+                .getReference("devices")
+                .child(deviceId)
+                .removeValue()
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+                .addOnFailureListener { err ->
+                    if (cont.isActive) cont.resume(Result.failure(err))
+                }
+        }
+    }
 }
