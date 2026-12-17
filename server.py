@@ -36,6 +36,7 @@ from live_audio import LiveMic
 from mic import mic
 from ptt import PttService
 from screen import screen
+from voice_changer import VoiceChangerEngine
 import threading
 import socket
 import re
@@ -1178,6 +1179,7 @@ async def lifespan(app: FastAPI):
         await _stop_display_power_listener()
         await stop_telegram_tunnel()
         live_mic.stop()
+        voice_changer.shutdown()
         try: camera.stop()
         except Exception: pass
         try: await ptt.stop()
@@ -1199,8 +1201,9 @@ if os.path.exists(_update_pending):
     except Exception:
         pass
 
-live_mic = LiveMic(mic)
-ptt = PttService()
+voice_changer = VoiceChangerEngine()
+live_mic = LiveMic(mic, voice_changer=voice_changer)
+ptt = PttService(voice_changer=voice_changer)
 pyautogui.FAILSAFE = False
 pyautogui.PAUSE = 0
 
@@ -4231,6 +4234,24 @@ async def control_websocket(websocket: WebSocket):
                         await websocket.send_text(json.dumps({"pc_renamed": rename_res}))
                 else:
                     await websocket.send_text(json.dumps({"pc_renamed": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "voice_get":
+                if msg.get("pin") == SECRET_PIN:
+                    await websocket.send_text(json.dumps({"voice_state": voice_changer.get_state()}))
+                else:
+                    await websocket.send_text(json.dumps({"voice_state": {"error": "Access Denied: Wrong PIN"}}))
+            elif action == "voice_set":
+                if msg.get("pin") == SECRET_PIN:
+                    v_res = await asyncio.to_thread(
+                        voice_changer.update_state,
+                        normal_mode=msg.get("normal_mode"),
+                        effect=msg.get("effect"),
+                        mic_enabled=msg.get("mic_enabled"),
+                        system_enabled=msg.get("system_enabled"),
+                        mic_echo_to_phone=msg.get("mic_echo_to_phone"),
+                    )
+                    await websocket.send_text(json.dumps({"voice_state": v_res}))
+                else:
+                    await websocket.send_text(json.dumps({"voice_state": {"error": "Access Denied: Wrong PIN"}}))
     except (WebSocketDisconnect, asyncio.CancelledError): pass
     finally:
         stop.set()

@@ -548,6 +548,54 @@
   .ai-fab:active{transform:scale(.92);}
   .ai-fab svg{width:26px;height:26px;display:block;}
   body:has(.viewer.fullscreen) .ai-fab{display:none !important;}
+  #voiceModal{
+    display:none;position:fixed;inset:0;z-index:2147483647;
+    background:rgba(1,4,2,.88);backdrop-filter:blur(8px);
+    justify-content:center;align-items:center;
+    padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  }
+  #voiceModal.show{display:flex;}
+  .voice-box{
+    position:relative;overflow:hidden;width:100%;max-width:560px;max-height:92dvh;
+    display:flex;flex-direction:column;background:#020604;border:1px solid #22c55e;border-radius:10px;
+    box-shadow:0 0 36px rgba(34,197,94,.28),0 0 0 1px rgba(52,211,153,.15) inset;
+    font-family:ui-monospace,'Cascadia Code','JetBrains Mono',Consolas,Menlo,monospace;
+  }
+  .voice-box::after{
+    content:'';position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(34,197,94,.025) 0 1px,transparent 1px 3px);
+  }
+  .voice-body{
+    position:relative;z-index:2;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:12px;color:#86efac;
+  }
+  .voice-sec-title{font-size:10px;font-weight:700;letter-spacing:1.2px;color:#74887e;text-transform:uppercase;}
+  .voice-normal-btn{
+    width:100%;min-height:42px;border-radius:7px;font-size:12px;font-weight:700;letter-spacing:1px;
+    cursor:pointer;font-family:inherit;touch-action:manipulation;border:1px solid #22c55e;
+    background:rgba(34,197,94,.16);color:#4ade80;
+  }
+  .voice-normal-btn.bypass-off{border-color:#fbbf24;background:rgba(251,191,36,.16);color:#fde68a;}
+  .voice-effects-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:7px;}
+  .voice-eff-btn{
+    min-height:40px;padding:6px 8px;border-radius:6px;border:1px solid rgba(34,197,94,.3);
+    background:rgba(0,0,0,.45);color:#86efac;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;touch-action:manipulation;
+  }
+  .voice-eff-btn small{font-size:9px;font-weight:400;color:#74887e;}
+  .voice-eff-btn.active{border-color:#22c55e;background:rgba(34,197,94,.22);color:#ecfdf5;box-shadow:0 0 10px rgba(34,197,94,.24) inset;}
+  .voice-eff-btn.active small{color:#86efac;}
+  .voice-dir-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+  .voice-dir-btn{
+    min-height:44px;padding:6px 10px;border-radius:7px;border:1px solid rgba(148,163,184,.35);
+    background:rgba(15,23,42,.45);color:#cbd5e1;font-size:11px;font-weight:700;
+    cursor:pointer;font-family:inherit;touch-action:manipulation;
+  }
+  .voice-dir-btn.active{border-color:#22d3ee;background:rgba(34,211,238,.18);color:#67e8f9;}
+  .voice-status{
+    padding:8px 10px;border-radius:6px;border:1px dashed rgba(34,197,94,.3);
+    background:rgba(0,0,0,.45);font-size:11px;color:#4ade80;line-height:1.4;
+  }
+  .voice-status.err{color:#f87171;border-color:rgba(248,113,113,.4);}
   .pin-btn{
     min-height:46px;border:1px solid rgba(34,197,94,.38);border-radius:7px;
     background:rgba(34,197,94,.09);color:#4ade80;font-size:17px;font-weight:700;
@@ -677,6 +725,44 @@
   </div>
 </div>
 
+<div id="voiceModal" role="dialog" aria-modal="true" aria-labelledby="voiceTitle" onclick="if(event.target===this) closeVoiceModal()">
+  <div class="voice-box">
+    <div class="ai-cmd-header">
+      <div class="modal-title-wrap">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span class="ai-cmd-title" id="voiceTitle">VOICE CHANGER // LIVE DSP</span>
+      </div>
+      <button class="modal-close" type="button" aria-label="Close voice changer" onclick="closeVoiceModal()">✕</button>
+    </div>
+    <div class="voice-body">
+      <div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">MODE</div>
+        <button id="voiceNormalBtn" class="voice-normal-btn" type="button" onclick="toggleVoiceNormalMode()">NORMAL MODE: ON (BYPASS)</button>
+      </div>
+      <div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">EFFECT PRESET (LIVE)</div>
+        <div class="voice-effects-grid" id="voiceEffectsGrid">
+          <button type="button" class="voice-eff-btn active" data-eff="none" onclick="setVoiceEffect('none')">NONE<small>Clean</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="chipmunk" onclick="setVoiceEffect('chipmunk')">CHIPMUNK<small>Pitch 1.55x</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="deep" onclick="setVoiceEffect('deep')">DEEP<small>Pitch 0.70x</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="robot" onclick="setVoiceEffect('robot')">ROBOT<small>Ring Mod 65Hz</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="echo" onclick="setVoiceEffect('echo')">ECHO<small>200ms Delay</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="mouse" onclick="setVoiceEffect('mouse')">MOUSE<small>High + Vibrato</small></button>
+          <button type="button" class="voice-eff-btn" data-eff="demon" onclick="setVoiceEffect('demon')">DEMON<small>Deep + Echo</small></button>
+        </div>
+      </div>
+      <div>
+        <div class="voice-sec-title" style="margin-bottom:6px;">APPLY TO DIRECTIONS</div>
+        <div class="voice-dir-row">
+          <button id="voiceMicBtn" class="voice-dir-btn" type="button" onclick="toggleVoiceDirection('mic')">🎤 MIC: OFF</button>
+          <button id="voiceSysBtn" class="voice-dir-btn" type="button" onclick="toggleVoiceDirection('system')">🔊 SYSTEM SOUND: OFF</button>
+        </div>
+      </div>
+      <div class="voice-status" id="voiceStatus">Loading voice changer state...</div>
+    </div>
+  </div>
+</div>
+
 <div class="app">
   <header class="app-header">
     <div class="brand">
@@ -750,6 +836,7 @@
               <button class="tbtn accent" onclick="openTerminal()">&gt;_ CMD</button>
               <button class="tbtn accent" onclick="openFiles()">📁 FILES</button>
               <button class="tbtn accent" onclick="openNetworks()">📡 NETWORKS</button>
+              <button class="tbtn accent" onclick="askPin('voice')">🎛️ VOICE</button>
               <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
               <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
               <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -807,6 +894,7 @@
       <button class="tbtn accent" onclick="openTerminal()">&gt;_ CMD</button>
       <button class="tbtn accent" onclick="openFiles()">📁 FILES</button>
       <button class="tbtn accent" onclick="openNetworks()">📡 NETWORKS</button>
+      <button class="tbtn accent" onclick="askPin('voice')">🎛️ VOICE</button>
       <button class="tbtn accent" onclick="askPin('processes')">⚙ PROCESSES</button>
       <button class="tbtn primary lockToggleBtn" onclick="toggleInputLock()">🔓 Unlocked</button>
       <button class="tbtn primary screenToggleBtn" onclick="toggleScreenPower()">💡 On</button>
@@ -872,6 +960,11 @@ function mountAiCmdModal() {
 }
 function mountNetworksModal() {
   const modal = $('networksModal');
+  const host = document.fullscreenElement || document.body;
+  if (modal && modal.parentElement !== host) host.appendChild(modal);
+}
+function mountVoiceModal() {
+  const modal = $('voiceModal');
   const host = document.fullscreenElement || document.body;
   if (modal && modal.parentElement !== host) host.appendChild(modal);
 }
@@ -1177,6 +1270,7 @@ document.addEventListener('fullscreenchange', () => {
   if ($('customModal').classList.contains('show')) mountModal();
   if ($('networksModal').classList.contains('show')) mountNetworksModal();
   if ($('aiCmdModal').classList.contains('show')) mountAiCmdModal();
+  if ($('voiceModal').classList.contains('show')) mountVoiceModal();
 });
 
 function api(path, opts) { return fetch(path, opts || {}); }
@@ -1201,7 +1295,7 @@ const vcur = $('vcur');
 
 let wsVideo = null, wsControl = null, wsAudio = null;
 const controlQueue = [];
-const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on', 'lan_scan', 'wifi_info', 'ping_host', 'port_check', 'http_probe', 'rename_device', 'rename_pc']);
+const queuedControlActions = new Set(['popup', 'terminal', 'ai_command', 'ai_command_execute', 'list_files', 'list_processes', 'kill_process', 'open_file_on_pc', 'disable_input', 'enable_input', 'screen_off', 'screen_on', 'lan_scan', 'wifi_info', 'ping_host', 'port_check', 'http_probe', 'rename_device', 'rename_pc', 'voice_get', 'voice_set']);
 try { localStorage.removeItem(['pcscreen', 'jar' + 'vis', 'memory', 'v1'].join('_')); } catch (e) {}
 let wsCameraPreview = null, cameraPreviewOpen = false, cameraPreviewStarting = false;
 let cameraPreviewFrameUrl = null;
@@ -1761,6 +1855,7 @@ function askPin(mode) {
       if (mode === 'terminal') openTerminal();
       if (mode === 'ai_cmd') { closeModal(); openAiCmd(); }
       if (mode === 'networks') { closeModal(); openNetworks(); }
+      if (mode === 'voice') { closeModal(); openVoiceModal(); }
       if (mode === 'rename_pc') { closeModal(); openRenamePc(); }
       if (mode === 'files') openFiles();
       if (mode === 'processes') openProcesses();
@@ -1814,6 +1909,81 @@ function handlePcRenamedResult(res) {
     $('networksStatus').textContent = note;
   } else {
     showOutput("PC RENAMED", note, null, { btn: 'OK', noFocus: true });
+  }
+}
+let voiceState = { normal_mode: true, effect: 'none', mic_enabled: false, system_enabled: false };
+function openVoiceModal() {
+  mountVoiceModal();
+  $('voiceModal').classList.add('show');
+  renderVoiceState();
+  wsSend({ action: 'voice_get', pin: '9999' });
+}
+function closeVoiceModal() {
+  $('voiceModal').classList.remove('show');
+}
+function sendVoiceUpdate(patch) {
+  Object.assign(voiceState, patch);
+  renderVoiceState();
+  wsSend(Object.assign({ action: 'voice_set', pin: '9999' }, patch));
+}
+function toggleVoiceNormalMode() {
+  sendVoiceUpdate({ normal_mode: !voiceState.normal_mode });
+}
+function setVoiceEffect(eff) {
+  sendVoiceUpdate({ effect: eff });
+}
+function toggleVoiceDirection(dir) {
+  if (dir === 'mic') {
+    sendVoiceUpdate({ mic_enabled: !voiceState.mic_enabled });
+  } else {
+    const nextSys = !voiceState.system_enabled;
+    sendVoiceUpdate({ system_enabled: nextSys });
+    if (nextSys && !voiceState.normal_mode && voiceState.effect !== 'none' && (!liveActive || audioSource !== 'system')) {
+      setAudioSource('system');
+      startLiveMic('system', false);
+    }
+  }
+}
+function handleVoiceState(res) {
+  if (!res || typeof res !== 'object') return;
+  if (res.error) {
+    $('voiceStatus').classList.add('err');
+    $('voiceStatus').textContent = 'VOICE ERROR: ' + res.error;
+    return;
+  }
+  voiceState = Object.assign({}, voiceState, res);
+  renderVoiceState();
+}
+function renderVoiceState() {
+  const nb = $('voiceNormalBtn');
+  if (nb) {
+    nb.classList.toggle('bypass-off', !voiceState.normal_mode);
+    nb.textContent = voiceState.normal_mode ? 'NORMAL MODE: ON (BYPASS)' : 'NORMAL MODE: OFF (EFFECT ACTIVE)';
+  }
+  document.querySelectorAll('#voiceEffectsGrid .voice-eff-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-eff') === voiceState.effect);
+  });
+  const mb = $('voiceMicBtn');
+  if (mb) {
+    mb.classList.toggle('active', !!voiceState.mic_enabled);
+    mb.textContent = '🎤 MIC: ' + (voiceState.mic_enabled ? 'ON' : 'OFF');
+  }
+  const sb = $('voiceSysBtn');
+  if (sb) {
+    sb.classList.toggle('active', !!voiceState.system_enabled);
+    sb.textContent = '🔊 SYSTEM SOUND: ' + (voiceState.system_enabled ? 'ON' : 'OFF');
+  }
+  const st = $('voiceStatus');
+  if (st) {
+    st.classList.remove('err');
+    if (voiceState.normal_mode || voiceState.effect === 'none') {
+      st.textContent = 'BYPASS: Normal audio active (no effects applied).';
+    } else {
+      const dirs = [];
+      if (voiceState.mic_enabled) dirs.push('MIC -> PC Output');
+      if (voiceState.system_enabled) dirs.push('SYSTEM -> Muted PC + Changed Phone Stream');
+      st.textContent = 'ACTIVE [' + String(voiceState.effect).toUpperCase() + ']: ' + (dirs.length ? dirs.join(' | ') : 'Select MIC or SYSTEM SOUND above');
+    }
   }
 }
 const NETWORKS_RETURN_KEY = 'pcscreen_return_networks_v1';
@@ -3545,6 +3715,9 @@ function handleControlMessage(data) {
   if (data.pc_renamed) {
     handlePcRenamedResult(data.pc_renamed);
   }
+  if (data.voice_state) {
+    handleVoiceState(data.voice_state);
+  }
 }
 
 function wsSend(data) {
@@ -4462,7 +4635,7 @@ async function pttStartMic(){
     pttCtx = new AudioContext({ sampleRate: 16000 });
     if (pttCtx.state === 'suspended') await pttCtx.resume();
     const src = pttCtx.createMediaStreamSource(pttStream);
-    const processor = pttCtx.createScriptProcessor(4096, 1, 1);
+    const processor = pttCtx.createScriptProcessor(2048, 1, 1);
     processor.onaudioprocess = e => {
       if (pttMuted) return;
       const f = e.inputBuffer.getChannelData(0); const buf = new Int16Array(f.length);
@@ -4481,7 +4654,7 @@ async function sendLoop(){
     if (sendQueue.length > 0 && !pttMuted) {
       const buf = sendQueue.shift();
       try { await api('/ptt/audio?rate=' + pttCtx.sampleRate, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf.buffer }); } catch(e){}
-    } else { await sleep(50); }
+    } else { await sleep(25); }
   }
 }
 function stopPttMic(){

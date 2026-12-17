@@ -15,11 +15,12 @@ except ImportError:
 class LiveMic:
     """Captures PC system audio (WASAPI loopback / Stereo Mix) or microphone and serves 48 kHz chunks."""
 
-    CHUNK_SECONDS = 0.08  # 80 ms chunks for smoother streaming over TCP/WS
+    CHUNK_SECONDS = 0.03  # 30 ms chunks for low-latency real-time effects & streaming
     TARGET_RATE = 48000  # 48 kHz output rate
 
-    def __init__(self, mic):
+    def __init__(self, mic, voice_changer=None):
         self.mic = mic
+        self.voice_changer = voice_changer
         self.source = "system"
         self.chunks = {}          # seq -> bytes (int16 PCM @ 48 kHz)
         self.next_seq = 0
@@ -204,6 +205,8 @@ class LiveMic:
                         np.arange(len(piece)),
                         piece,
                     ).astype(np.float32)
+                if self.source == "system" and self.voice_changer is not None:
+                    down = self.voice_changer.process_system_f32(down, self.TARGET_RATE)
                 pcm = np.clip(down * 32767, -32768, 32767).astype(np.int16)
                 seq = self.next_seq
                 self.chunks[seq] = pcm.tobytes()
