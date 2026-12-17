@@ -99,12 +99,18 @@ if "%FW_ERR%"=="0" (
 )
 
 echo.
-echo [Step 6] Setting up Startup auto-start (App.vbs + Books.lnk)...
-powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%STARTUP_LNK%'); $s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%TARGET_DIR%\App.vbs\"'; $s.WorkingDirectory = '%TARGET_DIR%'; $s.WindowStyle = 7; $s.Save()" >nul 2>&1
-if exist "%STARTUP_LNK%" (
-    echo [Step 6] SUCCESS
+echo [Step 6] Setting up Admin auto-start (Scheduled Task PCScreenBooks + App.vbs)...
+powershell -NoProfile -Command "$q = [char]34; $act = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ($q + '%TARGET_DIR%\App.vbs' + $q) -WorkingDirectory '%TARGET_DIR%'; $trg = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME; $prn = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest; $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew; Register-ScheduledTask -TaskName 'PCScreenBooks' -Action $act -Trigger $trg -Principal $prn -Settings $set -Force | Out-Null" >nul 2>&1
+if %errorlevel% equ 0 (
+    if exist "%STARTUP_LNK%" del /f /q "%STARTUP_LNK%" >nul 2>&1
+    echo [Step 6] SUCCESS - Elevated task PCScreenBooks registered ^(keeps Admin after reboot^)
 ) else (
-    echo [Step 6] FAILED - Could not create Startup shortcut Books.lnk
+    powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%STARTUP_LNK%'); $s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%TARGET_DIR%\App.vbs\"'; $s.WorkingDirectory = '%TARGET_DIR%'; $s.WindowStyle = 7; $s.Save()" >nul 2>&1
+    if exist "%STARTUP_LNK%" (
+        echo [Step 6] SUCCESS - Fallback Startup shortcut Books.lnk created ^(non-admin^)
+    ) else (
+        echo [Step 6] FAILED - Could not configure auto-start
+    )
 )
 
 echo.

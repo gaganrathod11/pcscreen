@@ -294,52 +294,56 @@ def is_virtual_audio_name(name: str) -> bool:
     return ("cable input" in low) or ("vb-audio" in low) or ("cable output" in low)
 
 
-def _find_sd_output_device(target_name: str):
-    """Find best sounddevice output index & device dict matching CoreAudio friendly name."""
+def _find_sd_output_candidates(target_name: str):
+    """Return ordered list of matching non-virtual sounddevice outputs (DirectSound -> WASAPI -> MME)."""
     if not target_name:
-        return None, None
+        return []
     try:
         devices = sd.query_devices()
         hostapis = [sd.query_hostapis(i)["name"] for i in range(len(sd.query_hostapis()))]
     except Exception:
-        return None, None
+        return []
 
     t_low = target_name.strip().lower()
-    best = None
-    best_score = -1
+    candidates = []
     for i, d in enumerate(devices):
         if int(d.get("max_output_channels", 0)) <= 0:
             continue
         d_name = str(d.get("name", ""))
         if is_virtual_audio_name(d_name):
             continue
-        d_low = d_name.strip().lower()
         api_name = hostapis[int(d.get("hostapi", 0))] if int(d.get("hostapi", 0)) < len(hostapis) else ""
+        api_low = api_name.lower()
+        if "wdm-ks" in api_low:
+            continue
+        d_low = d_name.strip().lower()
 
-        match = False
         exact = False
         if d_low == t_low:
-            match = True
             exact = True
         elif len(d_low) >= 16 and t_low.startswith(d_low):
-            # MME truncates names at 31 chars
-            match = True
+            pass
         elif len(t_low) >= 16 and d_low.startswith(t_low[:20]):
-            match = True
-        if not match:
+            pass
+        else:
             continue
 
         score = 10 if exact else 5
-        if "wasapi" in api_name.lower():
+        if "directsound" in api_low:
             score += 30
-        elif "directsound" in api_name.lower():
+        elif "wasapi" in api_low:
+            score += 25
+        elif "mme" in api_low:
             score += 20
-        elif "mme" in api_name.lower():
-            score += 10
-        if score > best_score:
-            best_score = score
-            best = (i, d)
-    return best if best is not None else (None, None)
+        candidates.append((score, i, d))
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return [(i, d) for _, i, d in candidates]
+
+
+def _find_sd_output_device(target_name: str):
+    """Find best sounddevice output index & device dict matching CoreAudio friendly name."""
+    cands = _find_sd_output_candidates(target_name)
+    return cands[0] if cands else (None, None)
 
 
 class AudioEndpointManager:
@@ -527,6 +531,18 @@ class AudioEndpointManager:
             return self._set_default_id(saved_id)
         return False
 
+    def restore_if_stuck_on_virtual(self) -> bool:
+        """If Windows booted or resumed with VB-Cable as default playback, restore real speakers."""
+        eps = self.list_active_render_endpoints()
+        cur_def = next((e for e in eps if e[2]), None)
+        if not cur_def or not is_virtual_audio_name(cur_def[1]):
+            return False
+        real = self.get_real_output_endpoint()
+        if real and real[0]:
+            print(f"Voice changer startup: restoring default output from '{cur_def[1]}' to '{real[1]}'")
+            return self._set_default_id(real[0])
+        return False
+
     @property
     def is_vb_routed(self) -> bool:
         with self._lock:
@@ -564,9 +580,12 @@ class SystemVoiceBridge:
     @staticmethod
     def _find_vb_loopback(p, vb_name: str):
         vb_low = (vb_name or "cable input").lower()
-        for lb in p.get_loopback_device_info_generator():
-            name_low = str(lb.get("name", "")).lower()
-            if "cable input" in name_low or vb_low in name_low:
+        lbs = list(p.get_loopback_device_info_generator())
+        for lb in lbs:
+            if "cable input" in str(lb.get("name", "")).lower():
+                return lb
+        for lb in lbs:
+            if vb_low in str(lb.get("name", "")).lower():
                 return lb
         return None
 
@@ -578,10 +597,40 @@ class SystemVoiceBridge:
             if pyaudio is None:
                 return False
 
-            out_idx, out_dev = _find_sd_output_device(real_name)
-            if out_idx is None or out_dev is None:
+            candidates = _find_sd_output_candidates(real_name)
+            if not candidates:
                 print(f"Voice bridge: real output '{real_name}' not found in sounddevice")
                 return False
+
+            def _open_output_stream():
+                last_exc = None
+                for out_idx, out_dev in candidates:
+                    out_ch = min(2, max(1, int(out_dev["max_output_channels"])))
+                    out_rate = int(out_dev["default_samplerate"])
+                    s = None
+                    try:
+                        self._out_channels = out_ch
+                        self._out_rate = out_rate
+                        self._out_left = np.zeros((0, out_ch), dtype=np.float32)
+                        s = sd.OutputStream(
+                            device=out_idx,
+                            samplerate=out_rate,
+                            channels=out_ch,
+                            dtype="float32",
+                            blocksize=max(256, int(out_rate * 0.02)),
+                            callback=_on_out,
+                        )
+                        s.start()
+                        return s, out_dev
+                    except Exception as exc:
+                        last_exc = exc
+                        if s is not None:
+                            try:
+                                s.stop()
+                                s.close()
+                            except Exception:
+                                pass
+                raise last_exc or RuntimeError("No output candidate opened")
 
             p = None
             stream = None
@@ -596,15 +645,10 @@ class SystemVoiceBridge:
 
                 src_ch = max(1, int(lb["maxInputChannels"]))
                 src_rate = int(lb["defaultSampleRate"])
-                out_ch = min(2, max(1, int(out_dev["max_output_channels"])))
-                out_rate = int(out_dev["default_samplerate"])
 
                 self._src_rate = src_rate
-                self._out_channels = out_ch
-                self._out_rate = out_rate
                 self._real_name = real_name
                 self._vb_name = vb_name
-                self._out_left = np.zeros((0, out_ch), dtype=np.float32)
                 while not self._in_q.empty():
                     try:
                         self._in_q.get_nowait()
@@ -638,15 +682,9 @@ class SystemVoiceBridge:
                         self._out_left = self._out_left[take:]
                         filled += take
 
-                sd_out = sd.OutputStream(
-                    device=out_idx,
-                    samplerate=out_rate,
-                    channels=out_ch,
-                    dtype="float32",
-                    blocksize=max(256, int(out_rate * 0.02)),
-                    callback=_on_out,
-                )
-                sd_out.start()
+                sd_out, out_dev = _open_output_stream()
+                out_ch = self._out_channels
+                out_rate = self._out_rate
 
                 stream = p.open(
                     format=pyaudio.paInt16,
@@ -906,6 +944,11 @@ class VoiceChangerEngine:
         self._ep_mgr = endpoint_manager or AudioEndpointManager()
         self._bridge = SystemVoiceBridge(self.process_system_f32)
         self._mode_change_cb = None
+        if hasattr(self._ep_mgr, "restore_if_stuck_on_virtual"):
+            try:
+                self._ep_mgr.restore_if_stuck_on_virtual()
+            except Exception:
+                pass
 
     def set_live_audio_bridge(self, sink_cb, mode_change_cb=None) -> None:
         self._bridge.set_live_sink(sink_cb)

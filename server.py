@@ -4245,8 +4245,12 @@ async def control_websocket(websocket: WebSocket):
                     system_enabled=msg.get("system_enabled"),
                     mic_echo_to_phone=msg.get("mic_echo_to_phone"),
                 )
-                await websocket.send_text(json.dumps({"voice_state": v_res}))
-    except (WebSocketDisconnect, asyncio.CancelledError): pass
+                if getattr(websocket, "client_state", None) is None or websocket.client_state.name == "CONNECTED":
+                    await websocket.send_text(json.dumps({"voice_state": v_res}))
+    except (WebSocketDisconnect, asyncio.CancelledError, RuntimeError): pass
+    except Exception as exc:
+        if "WebSocketDisconnect" not in type(exc).__name__:
+            raise
     finally:
         stop.set()
         pusher.cancel()

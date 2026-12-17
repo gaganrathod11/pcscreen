@@ -137,7 +137,7 @@ class PttService:
                 # Open the speakers in a worker thread: device calls can block
                 # 100-500ms, which would otherwise freeze all video streams.
                 self.player = await asyncio.to_thread(self._open_speaker_player)
-            elif self.frames % 25 == 0:
+            elif self.frames > 0 and self.frames % 25 == 0:
                 await asyncio.to_thread(self._ensure_current_output_device)
             self.mic_rate = mic_rate
             arr = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
