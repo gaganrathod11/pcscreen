@@ -1210,7 +1210,11 @@ pyautogui.PAUSE = 0
 @app.get("/")
 def home():
     if os.path.exists(INDEX_FILE):
-        return FileResponse(INDEX_FILE, media_type="text/html")
+        return FileResponse(
+            INDEX_FILE,
+            media_type="text/html",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
     return {"error": "index.html not found"}
 
 @app.get("/favicon.ico")
@@ -4002,7 +4006,14 @@ async def control_websocket(websocket: WebSocket):
                     command_to_run = f"{cmd} & cd" if change_dir and cmd.strip().lower() not in ("cd", "chdir") else cmd
                     try:
                         cwd = terminal_cwd if fullscreen_cmd else "C:\\"
-                        out = subprocess.check_output(command_to_run, shell=True, stderr=subprocess.STDOUT, timeout=10, cwd=cwd).decode('utf-8', errors='ignore')
+                        out = subprocess.check_output(
+                            command_to_run,
+                            shell=True,
+                            stderr=subprocess.STDOUT,
+                            timeout=10,
+                            cwd=cwd,
+                            creationflags=subprocess.CREATE_NO_WINDOW,
+                        ).decode('utf-8', errors='ignore')
                     except Exception as e:
                         out = str(e)
                     if change_dir and cmd.strip().lower() not in ("cd", "chdir") and out:
@@ -4393,16 +4404,25 @@ async def update_upload(request: Request):
         if not os.path.exists(swap_bat):
             with open(swap_bat, "w") as f:
                 f.write('@echo off\n')
-                f.write('timeout /t 3\n')
-                f.write('taskkill /IM books.exe /F >nul 2>&1\n')
-                f.write('timeout /t 1\n')
-                f.write('if exist "books.exe" move /Y "books.exe" "books_old.exe"\n')
-                f.write('if exist "books_new.exe" move /Y "books_new.exe" "books.exe"\n')
+                f.write(f'cd /d "{APP_DIR}"\n')
+                f.write('set "_MEIPASS2="\n')
+                f.write('set "_PYI_APPLICATION_HOME_DIR="\n')
+                f.write('set "_PYI_PARENT_PROCESS_LEVEL="\n')
+                f.write('set "_PYI_ARCHIVE_FILE="\n')
+                f.write('timeout /t 3 /nobreak >nul\n')
+                f.write('taskkill /IM books.exe /F /T >nul 2>&1\n')
+                f.write('timeout /t 2 /nobreak >nul\n')
+                f.write('if exist "books.exe" move /Y "books.exe" "books_old.exe" >nul 2>&1\n')
+                f.write('if exist "books_new.exe" move /Y "books_new.exe" "books.exe" >nul 2>&1\n')
                 f.write('echo pending > "update_test.pending"\n')
-                f.write('start "" /D "C:\\AppLog\\System32Cache" "C:\\AppLog\\System32Cache\\books.exe"\n')
+                f.write(f'start "" /D "{APP_DIR}" "{os.path.join(APP_DIR, "books.exe")}"\n')
+        clean_env = os.environ.copy()
+        for pyi_var in ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_PARENT_PROCESS_LEVEL", "_PYI_ARCHIVE_FILE"):
+            clean_env.pop(pyi_var, None)
         subprocess.Popen(
             ["cmd", "/c", swap_bat],
             cwd=APP_DIR,
+            env=clean_env,
             creationflags=subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS
         )
         return {"result": "Update received. PC will swap and restart in 3 seconds. Refresh phone in 15 seconds."}
