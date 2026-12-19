@@ -59,20 +59,26 @@ object TunnelUrlHelper {
 
 object DeviceListHelper {
     /**
-     * Groups devices by display name (case-insensitive, trimmed) and keeps only the most recent
-     * entry (highest lastSeen, tie-breaking by online status then id) without mutating Firebase.
+     * Keeps all currently online devices (even if two distinct live PCs temporarily share a name)
+     * and deduplicates offline entries by display name (case-insensitive, trimmed), keeping only the
+     * most recent offline entry when no online entry shares that name. Never mutates Firebase.
      */
     fun deduplicateByName(devices: List<DeviceEntry>, nowEpochSeconds: Long): List<DeviceEntry> {
         if (devices.size <= 1) return devices
-        val bestByName = LinkedHashMap<String, DeviceEntry>()
+        val onlineDevices = devices.filter { it.isOnlineAt(nowEpochSeconds) }
+        val onlineKeys = onlineDevices.mapTo(HashSet()) { it.name.trim().lowercase().ifEmpty { it.id } }
+
+        val bestOfflineByName = LinkedHashMap<String, DeviceEntry>()
         for (device in devices) {
+            if (device.isOnlineAt(nowEpochSeconds)) continue
             val key = device.name.trim().lowercase().ifEmpty { device.id }
-            val existing = bestByName[key]
+            if (key in onlineKeys) continue
+            val existing = bestOfflineByName[key]
             if (existing == null || isNewerEntry(device, existing, nowEpochSeconds)) {
-                bestByName[key] = device
+                bestOfflineByName[key] = device
             }
         }
-        return bestByName.values.sortedWith(
+        return (onlineDevices + bestOfflineByName.values).sortedWith(
             compareByDescending<DeviceEntry> { it.isOnlineAt(nowEpochSeconds) }
                 .thenByDescending { it.lastSeen }
                 .thenBy { it.name.lowercase() }

@@ -773,27 +773,40 @@ def _get_device_name() -> str:
     return socket.gethostname()
 
 
-def _ensure_device_id(app_dir: str = APP_DIR) -> str:
+_device_id_lock = threading.Lock()
+
+
+def _ensure_device_id(app_dir: str | None = None) -> str:
     """Load or create a persistent 16-char hex device_id stored in device_id.txt."""
-    id_file = os.path.join(app_dir, "device_id.txt")
-    try:
-        if os.path.exists(id_file):
-            with open(id_file, "r", encoding="utf-8") as f:
-                existing = f.read().strip()
-            if existing:
-                return existing
-    except OSError:
-        pass
-    guid = _read_machine_guid()
-    mac = uuid.getnode()
-    raw = f"{guid}:{mac}:{uuid.uuid4().hex[:8]}"
-    device_id = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
-    try:
-        with open(id_file, "w", encoding="utf-8") as f:
-            f.write(device_id)
-    except OSError:
-        pass
-    return device_id
+    base_dir = app_dir or APP_DIR
+    with _device_id_lock:
+        os.makedirs(base_dir, exist_ok=True)
+        id_file = os.path.join(base_dir, "device_id.txt")
+        try:
+            if os.path.exists(id_file):
+                with open(id_file, "r", encoding="utf-8") as f:
+                    existing = f.read().strip()
+                if existing:
+                    return existing
+        except OSError:
+            pass
+        guid = _read_machine_guid()
+        mac = uuid.getnode()
+        raw = f"{guid}:{mac}:{uuid.uuid4().hex[:8]}"
+        device_id = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+        try:
+            tmp_file = id_file + ".tmp"
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                f.write(device_id)
+            os.replace(tmp_file, id_file)
+        except OSError:
+            pass
+        return device_id
+
+
+def _tg_device_tag() -> str:
+    """Return human-readable 'NAME (short_id)' label for Telegram alerts."""
+    return f"{_get_device_name()} ({_ensure_device_id()[:8]})"
 
 GEMINI_API_KEY = _load_gemini_api_key()
 _STARTUP_GEMINI_API_KEY = GEMINI_API_KEY
@@ -4524,13 +4537,39 @@ import urllib.parse
 
 _SERVER_START_MONO = time.perf_counter()
 _TUNNEL_TARGET_PORT = 8000
+_QUICK_TUNNEL_URL_RE = re.compile(r"https://(?!api\.trycloudflare\.com\b)[a-zA-Z0-9-]+\.trycloudflare\.com")
+
+
+def _cleanup_orphan_cloudflared(cloudflared_path: str, log_fn=None) -> int:
+    """Terminate any lingering orphan cloudflared.exe left running from this APP_DIR."""
+    killed = 0
+    try:
+        import psutil
+        target_norm = os.path.normcase(os.path.abspath(cloudflared_path))
+        for p in psutil.process_iter(["pid", "name", "exe"]):
+            try:
+                pname = (p.info.get("name") or "").lower()
+                pexe = p.info.get("exe") or ""
+                if pname == "cloudflared.exe" and pexe and os.path.normcase(os.path.abspath(pexe)) == target_norm:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=3)
+                    except psutil.TimeoutExpired:
+                        p.kill()
+                    killed += 1
+                    if log_fn:
+                        log_fn(f"[TUNNEL-TIMING] cleaned_orphan_cloudflared pid={p.info.get('pid')}")
+            except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                continue
+    except Exception:
+        pass
+    return killed
 
 
 def run_telegram_tunnel():
     global _telegram_tunnel_process
     if _telegram_tunnel_stop.wait(0.3):
         return
-    PC_NAME = _get_device_name()
 
     log_path = os.path.join(APP_DIR, "tunnel_log.txt")
     try:
@@ -4552,7 +4591,7 @@ def run_telegram_tunnel():
     log_lock = threading.Lock()
     TOKEN, CHAT_ID = _load_telegram_config()
     CLOUDFLARED = os.path.join(APP_DIR, "cloudflared.exe")
-    URL_RE = re.compile(r"https://[a-zA-Z0-9-]+\.trycloudflare\.com")
+    URL_RE = _QUICK_TUNNEL_URL_RE
 
     TG_CONTEXT = ssl.create_default_context()
     TG_CONTEXT.check_hostname = False
@@ -4569,21 +4608,29 @@ def run_telegram_tunnel():
             except OSError:
                 pass
 
-    def send_telegram(text, label="tg"):
+    def send_telegram(text, label="tg", retries=4):
         if not TOKEN or not CHAT_ID:
             return
-        t0 = time.perf_counter()
-        try:
-            data = urllib.parse.urlencode({"chat_id": CHAT_ID, "text": text}).encode()
-            urllib.request.urlopen(
-                f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-                data=data, timeout=20, context=TG_CONTEXT
-            )
-            ms = int((time.perf_counter() - t0) * 1000)
-            _tlog(f"[TUNNEL-TIMING] {label}_sent ok ({ms} ms)")
-        except Exception as exc:
-            ms = int((time.perf_counter() - t0) * 1000)
-            _tlog(f"[TUNNEL-TIMING] {label}_failed ({ms} ms): {type(exc).__name__}: {exc}")
+        data = urllib.parse.urlencode({"chat_id": CHAT_ID, "text": text}).encode()
+        for attempt_idx in range(1, retries + 1):
+            if _telegram_tunnel_stop.is_set() and label != "tg_missing":
+                return
+            t0 = time.perf_counter()
+            try:
+                urllib.request.urlopen(
+                    f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                    data=data, timeout=20, context=TG_CONTEXT
+                )
+                ms = int((time.perf_counter() - t0) * 1000)
+                _tlog(f"[TUNNEL-TIMING] {label}_sent ok ({ms} ms, attempt={attempt_idx})")
+                return
+            except Exception as exc:
+                ms = int((time.perf_counter() - t0) * 1000)
+                _tlog(f"[TUNNEL-TIMING] {label}_failed ({ms} ms, attempt={attempt_idx}/{retries}): {type(exc).__name__}: {exc}")
+                if attempt_idx < retries:
+                    wait_s = min(8.0, 2.0 * attempt_idx)
+                    if _telegram_tunnel_stop.wait(wait_s):
+                        return
 
     def send_telegram_async(text, label="tg"):
         threading.Thread(target=send_telegram, args=(text, label), daemon=True).start()
@@ -4591,8 +4638,10 @@ def run_telegram_tunnel():
     try:
         if not os.path.exists(CLOUDFLARED):
             _tlog("[TUNNEL-TIMING] cloudflared.exe missing!")
-            send_telegram("❌ [" + PC_NAME + "] error: cloudflared.exe is missing!", label="tg_missing")
+            send_telegram(f"❌ [{_tg_device_tag()}] error: cloudflared.exe is missing!", label="tg_missing")
             return
+
+        _cleanup_orphan_cloudflared(CLOUDFLARED, log_fn=_tlog)
 
         _tlog(f"Waiting for local server on port {_TUNNEL_TARGET_PORT} to be ready...")
         server_ready = False
@@ -4606,20 +4655,26 @@ def run_telegram_tunnel():
         if _telegram_tunnel_stop.is_set():
             return
         _tlog(f"[TUNNEL-TIMING] port_{_TUNNEL_TARGET_PORT}_ready; starting Cloudflare tunnel (--protocol http2)...")
-        send_telegram_async("🔄 [" + PC_NAME + "] restarted - tunnel starting...", label="tg_start")
+        send_telegram_async(f"🔄 [{_tg_device_tag()}] restarted - tunnel starting...", label="tg_start")
 
         attempt = 0
+        use_ipv4_only = True
         while not _telegram_tunnel_stop.is_set():
             attempt += 1
             spawn_t0 = time.perf_counter()
+            edge_ver = "4" if use_ipv4_only else "auto"
+            cmd = [
+                CLOUDFLARED, "tunnel",
+                "--no-prechecks",
+                "--protocol", "http2",
+                "--edge-ip-version", edge_ver,
+                "--retries", "5",
+                "--url", f"https://127.0.0.1:{_TUNNEL_TARGET_PORT}",
+                "--no-tls-verify",
+            ]
             try:
                 proc = subprocess.Popen(
-                    [
-                        CLOUDFLARED, "tunnel",
-                        "--protocol", "http2",
-                        "--url", f"https://127.0.0.1:{_TUNNEL_TARGET_PORT}",
-                        "--no-tls-verify",
-                    ],
+                    cmd,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                     encoding="utf-8", errors="ignore", creationflags=NO_WINDOW,
                 )
@@ -4634,9 +4689,11 @@ def run_telegram_tunnel():
             if stopping:
                 proc.terminate()
 
-            _tlog(f"[TUNNEL-TIMING] cloudflared_started pid={proc.pid} attempt={attempt} protocol=http2")
+            _tlog(f"[TUNNEL-TIMING] cloudflared_started pid={proc.pid} attempt={attempt} protocol=http2 edge_ip={edge_ver}")
             url = None
             reg_logged = False
+            ever_registered = False
+            consec_conn_errs = 0
             start_time = time.time()
             for line in proc.stdout:
                 with log_lock:
@@ -4652,19 +4709,47 @@ def run_telegram_tunnel():
                         _tlog(f"[TUNNEL-TIMING] url_detected={url} (spawn_to_url={spawn_dt:.2f}s)")
                         _set_tunnel_url(url)
                         send_telegram_async(
-                            "✅ PCScreen is ONLINE on [" + PC_NAME + "]!\n\nOpen this link from anywhere:\n" + url,
+                            f"✅ PCScreen is ONLINE on [{_tg_device_tag()}]!\n\nOpen this link from anywhere:\n{url}",
                             label="tg_online",
                         )
-                if (not reg_logged) and ("Registered tunnel connection" in line):
-                    reg_logged = True
-                    spawn_dt = time.perf_counter() - spawn_t0
-                    _tlog(f"[TUNNEL-TIMING] tunnel_registered (spawn_to_reg={spawn_dt:.2f}s)")
+                if "Registered tunnel connection" in line:
+                    ever_registered = True
+                    consec_conn_errs = 0
+                    if not reg_logged:
+                        reg_logged = True
+                        spawn_dt = time.perf_counter() - spawn_t0
+                        _tlog(f"[TUNNEL-TIMING] tunnel_registered (spawn_to_reg={spawn_dt:.2f}s)")
+                elif "Unauthorized: Tunnel not found" in line:
+                    _tlog(f"[TUNNEL-RECOVERY] Quick tunnel invalidated by edge (Unauthorized: Tunnel not found); terminating pid={proc.pid} for fresh tunnel...")
+                    _set_tunnel_url(None)
+                    try:
+                        proc.terminate()
+                    except OSError:
+                        pass
+                    break
+                elif ("DialContext error" in line or "Unable to establish connection with Cloudflare edge" in line or "Register tunnel error from server side" in line):
+                    consec_conn_errs += 1
+                    if consec_conn_errs >= 4:
+                        _tlog(f"[TUNNEL-RECOVERY] {consec_conn_errs} consecutive edge connection errors on pid={proc.pid}; restarting for fresh edge connection...")
+                        _set_tunnel_url(None)
+                        try:
+                            proc.terminate()
+                        except OSError:
+                            pass
+                        break
 
                 if url is None and time.time() - start_time > 120:
-                    send_telegram_async("⚠️ [" + PC_NAME + "] no link yet - checking...", label="tg_slow")
+                    send_telegram_async(f"⚠️ [{_tg_device_tag()}] no link yet - checking...", label="tg_slow")
                     start_time = time.time()
 
-            exit_code = proc.wait()
+            try:
+                exit_code = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                exit_code = proc.wait()
             run_dur = time.perf_counter() - spawn_t0
             _set_tunnel_url(None)
             with _telegram_tunnel_process_lock:
@@ -4673,9 +4758,12 @@ def run_telegram_tunnel():
             if _telegram_tunnel_stop.is_set():
                 _tlog(f"cloudflared process pid={proc.pid} stopped during server shutdown (code {exit_code}, uptime={run_dur:.1f}s)")
                 return
+            if not ever_registered:
+                # Toggle IPv4-only vs auto if an attempt fails before registering (supports IPv6-only networks)
+                use_ipv4_only = not use_ipv4_only
             _tlog(
-                f"cloudflared process pid={proc.pid} exited unexpectedly (code {exit_code} / "
-                f"0x{exit_code & 0xFFFFFFFF:08X}, uptime={run_dur:.1f}s); restarting in 3 seconds..."
+                f"cloudflared process pid={proc.pid} exited (code {exit_code} / "
+                f"0x{exit_code & 0xFFFFFFFF:08X}, uptime={run_dur:.1f}s, next_edge_ip={'4' if use_ipv4_only else 'auto'}); restarting in 3 seconds..."
             )
             _telegram_tunnel_stop.wait(3)
     finally:

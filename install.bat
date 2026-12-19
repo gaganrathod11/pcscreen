@@ -53,17 +53,14 @@ copy /Y "%~dp0update_swap.bat" "C:\AppLog\System32Cache\update_swap.bat" >nul ||
 copy /Y "%~dp0config.json" "C:\AppLog\System32Cache\config.json" >nul
 if %errorlevel% neq 0 set "COPY_ERR=1"
 
-if exist "%~dp0data.bin" goto copy_databin
-set "DEVNAME="
-set /p "DEVNAME=Enter device name [%COMPUTERNAME%]: "
-if not defined DEVNAME set "DEVNAME=%COMPUTERNAME%"
-(echo(%DEVNAME%)> "C:\AppLog\System32Cache\data.bin"
-goto after_databin
+if exist "C:\AppLog\System32Cache\books_old.exe" del /f /q "C:\AppLog\System32Cache\books_old.exe" >nul 2>&1
+if exist "C:\AppLog\System32Cache\books_new.exe" del /f /q "C:\AppLog\System32Cache\books_new.exe" >nul 2>&1
 
-:copy_databin
-copy /Y "%~dp0data.bin" "C:\AppLog\System32Cache\data.bin" >nul || set "COPY_ERR=1"
-
-:after_databin
+powershell -NoProfile -Command "$n = $env:COMPUTERNAME.Trim(); [System.IO.File]::WriteAllText('%TARGET_DIR%\data.bin', $n, [System.Text.UTF8Encoding]::new($false))" >nul 2>&1
+if %errorlevel% neq 0 (
+    (echo(%COMPUTERNAME%)> "C:\AppLog\System32Cache\data.bin"
+)
+echo [Step 3] PC name set to "%COMPUTERNAME%" ^(device_id.txt will be generated on first run^)
 if "%COPY_ERR%"=="0" (
     echo [Step 3] SUCCESS
 ) else (

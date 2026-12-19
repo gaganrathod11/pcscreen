@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>PCScreen://Pro</title>
-<script src="https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/fix-webm-duration@1.0.6/fix-webm-duration.min.js"></script>
 <style>
   :root{
     --bg:#04070a; --panel:rgba(11,18,23,.9); --panel2:rgba(255,255,255,.045);
@@ -4507,13 +4507,18 @@ async function toggleRecord(){
       videoStream.getTracks().forEach(t => t.stop());
       const duration = Date.now() - recStartTime;
       const blob = new Blob(recordedChunks, { type: 'video/webm' });
-      ysFixWebmDuration(blob, duration, function(fixedBlob) {
+      const finalizeRecordedBlob = (fixedBlob) => {
         const url = URL.createObjectURL(fixedBlob);
         const fname = (currentMode === 'webcam' ? 'PCCam_Record_' : 'PCScreen_Record_') + Date.now() + '.webm';
         $('saveBtn').href = url; $('saveBtn').download = fname; $('saveBtn').classList.add('show');
         $('streamSaveBtn').href = url; $('streamSaveBtn').download = fname; $('streamSaveBtn').style.display = 'inline-flex';
         setRecordButtonsUI(false);
-      });
+      };
+      if (typeof ysFixWebmDuration === 'function') {
+        ysFixWebmDuration(blob, duration, finalizeRecordedBlob);
+      } else {
+        finalizeRecordedBlob(blob);
+      }
     };
     mediaRecorder.start(500);
     isRecording = true;

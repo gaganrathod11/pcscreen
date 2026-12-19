@@ -111,4 +111,33 @@ class DeviceModelsUnitTest {
         assertEquals("new_2", result[0].id)
         assertEquals("home_3", result[1].id)
     }
+
+    @Test
+    fun keepsTwoSimultaneouslyOnlinePcsEvenIfSameName() {
+        val now = 2000L
+        val pc1 = DeviceEntry(
+            id = "pc_one",
+            name = "WorkPC",
+            agentUid = "uid",
+            tunnelUrl = "https://one.trycloudflare.com",
+            lastSeen = 1995L,
+            online = true,
+            agentVersion = "10.2",
+            platform = "Windows 10",
+        )
+        val pc2 = pc1.copy(
+            id = "pc_two",
+            tunnelUrl = "https://two.trycloudflare.com",
+            lastSeen = 1990L,
+        )
+        val staleDup = pc1.copy(
+            id = "pc_old_dead",
+            tunnelUrl = "https://dead.trycloudflare.com",
+            lastSeen = 1200L,
+            online = false,
+        )
+        val result = DeviceListHelper.deduplicateByName(listOf(staleDup, pc2, pc1), now)
+        assertEquals(2, result.size)
+        assertEquals(listOf("pc_one", "pc_two"), result.map { it.id })
+    }
 }
